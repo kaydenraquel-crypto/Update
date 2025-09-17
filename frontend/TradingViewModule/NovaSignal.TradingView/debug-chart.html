@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='UTF-8'>
+    <title>TradingView Debug Test</title>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 20px; 
+            background: #21262D; 
+            color: white; 
+            font-family: Arial;
+        }
+        #chart { width: 800px; height: 400px; margin: 20px 0; }
+        #debug { background: rgba(0,0,0,0.5); padding: 10px; margin: 10px 0; }
+        button { margin: 5px; padding: 10px; }
+    </style>
+</head>
+<body>
+    <h2>TradingView LightWeight Charts Debug</h2>
+    
+    <div id="debug">
+        <div id="status">Loading...</div>
+        <button onclick="testBasicChart()">Test Basic Chart</button>
+        <button onclick="testWithSampleData()">Test With Sample Data</button>
+        <button onclick="testDataFormat()">Test Data Format</button>
+    </div>
+    
+    <div id="chart"></div>
+    
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    <script>
+        let chart = null;
+        let candlestickSeries = null;
+        
+        function log(msg) {
+            const status = document.getElementById('status');
+            status.innerHTML += '<br>' + new Date().toLocaleTimeString() + ': ' + msg;
+            console.log(msg);
+        }
+        
+        function testBasicChart() {
+            try {
+                log('Testing basic chart creation...');
+                
+                const container = document.getElementById('chart');
+                container.innerHTML = ''; // Clear any existing chart
+                
+                if (typeof LightweightCharts === 'undefined') {
+                    log('ERROR: LightweightCharts not loaded!');
+                    return;
+                }
+                
+                chart = LightweightCharts.createChart(container, {
+                    width: 800,
+                    height: 400,
+                    layout: {
+                        background: { type: 'solid', color: '#21262D' },
+                        textColor: '#E6EDF3',
+                    },
+                    grid: {
+                        vertLines: { color: '#30363D' },
+                        horzLines: { color: '#30363D' },
+                    },
+                    rightPriceScale: {
+                        borderColor: '#30363D',
+                    },
+                    timeScale: {
+                        borderColor: '#30363D',
+                    },
+                });
+                
+                candlestickSeries = chart.addCandlestickSeries({
+                    upColor: '#26a69a',
+                    downColor: '#ef5350',
+                    borderVisible: false,
+                    wickUpColor: '#26a69a',
+                    wickDownColor: '#ef5350',
+                });
+                
+                log('✓ Basic chart created successfully!');
+                
+            } catch (error) {
+                log('ERROR in basic chart: ' + error.message);
+            }
+        }
+        
+        function testWithSampleData() {
+            try {
+                if (!chart || !candlestickSeries) {
+                    log('Please create basic chart first!');
+                    return;
+                }
+                
+                log('Testing with sample candlestick data...');
+                
+                // Create simple test data
+                const now = Math.floor(Date.now() / 1000); // Current time in seconds
+                const sampleData = [];
+                
+                for (let i = 0; i < 50; i++) {
+                    const time = now - (50 - i) * 60; // 1-minute intervals going back
+                    const basePrice = 50000 + Math.sin(i / 10) * 1000; // Base price with some variation
+                    const volatility = 100;
+                    
+                    const open = basePrice + (Math.random() - 0.5) * volatility;
+                    const close = open + (Math.random() - 0.5) * volatility;
+                    const high = Math.max(open, close) + Math.random() * volatility * 0.5;
+                    const low = Math.min(open, close) - Math.random() * volatility * 0.5;
+                    
+                    sampleData.push({
+                        time: time,
+                        open: Math.round(open * 100) / 100,
+                        high: Math.round(high * 100) / 100,
+                        low: Math.round(low * 100) / 100,
+                        close: Math.round(close * 100) / 100
+                    });
+                }
+                
+                log('Sample data created: ' + sampleData.length + ' candles');
+                log('First candle: ' + JSON.stringify(sampleData[0]));
+                log('Last candle: ' + JSON.stringify(sampleData[sampleData.length - 1]));
+                
+                // Set the data
+                candlestickSeries.setData(sampleData);
+                
+                // Fit the chart to show all data
+                chart.timeScale().fitContent();
+                
+                log('✓ Sample data loaded successfully!');
+                
+            } catch (error) {
+                log('ERROR with sample data: ' + error.message);
+                log('Error stack: ' + error.stack);
+            }
+        }
+        
+        function testDataFormat() {
+            log('Testing data format validation...');
+            
+            // Test various data formats that might come from C#
+            const testCases = [
+                {
+                    name: 'Valid format',
+                    data: [{ time: Math.floor(Date.now() / 1000), open: 100, high: 105, low: 95, close: 102 }]
+                },
+                {
+                    name: 'Timestamp in milliseconds (common mistake)',
+                    data: [{ time: Date.now(), open: 100, high: 105, low: 95, close: 102 }]
+                },
+                {
+                    name: 'String numbers (from JSON)',
+                    data: [{ time: Math.floor(Date.now() / 1000).toString(), open: "100", high: "105", low: "95", close: "102" }]
+                },
+                {
+                    name: 'DateTime from C# (ISO string)',
+                    data: [{ time: new Date().toISOString(), open: 100, high: 105, low: 95, close: 102 }]
+                }
+            ];
+            
+            testCases.forEach(testCase => {
+                try {
+                    log('Testing: ' + testCase.name);
+                    log('Raw data: ' + JSON.stringify(testCase.data[0]));
+                    
+                    // Normalize the data like your code does
+                    const normalized = normalizeData(testCase.data);
+                    log('Normalized: ' + JSON.stringify(normalized[0]));
+                    
+                    if (normalized.length > 0) {
+                        log('✓ ' + testCase.name + ' - OK');
+                    } else {
+                        log('✗ ' + testCase.name + ' - Failed normalization');
+                    }
+                } catch (error) {
+                    log('✗ ' + testCase.name + ' - Error: ' + error.message);
+                }
+            });
+        }
+        
+        // Data normalization function (copy from your main chart code)
+        function normalizeData(rawData) {
+            if (!Array.isArray(rawData)) return [];
+            const out = [];
+            
+            for (const item of rawData) {
+                if (!item) continue;
+                
+                let time = item.time;
+                
+                // Handle different time formats
+                if (typeof time === 'string') {
+                    if (time.includes('T')) {
+                        // ISO string from C# DateTime
+                        time = Math.floor(new Date(time).getTime() / 1000);
+                    } else {
+                        time = parseInt(time);
+                    }
+                } else if (typeof time === 'number') {
+                    // If it looks like milliseconds, convert to seconds
+                    if (time > 4102444800) { // Year 2100 in seconds
+                        time = Math.floor(time / 1000);
+                    } else {
+                        time = Math.floor(time);
+                    }
+                }
+                
+                const open = parseFloat(item.open);
+                const high = parseFloat(item.high);
+                const low = parseFloat(item.low);
+                const close = parseFloat(item.close);
+                
+                // Validation
+                if (!Number.isFinite(time) || !Number.isFinite(open) || 
+                    !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close)) {
+                    continue;
+                }
+                
+                // Ensure high/low are correct
+                const actualHigh = Math.max(high, open, close);
+                const actualLow = Math.min(low, open, close);
+                
+                out.push({
+                    time: time,
+                    open: open,
+                    high: actualHigh,
+                    low: actualLow,
+                    close: close
+                });
+            }
+            
+            // Sort by time
+            out.sort((a, b) => a.time - b.time);
+            
+            return out;
+        }
+        
+        // Auto-start basic test
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(() => {
+                if (typeof LightweightCharts !== 'undefined') {
+                    log('✓ LightweightCharts library loaded');
+                    testBasicChart();
+                } else {
+                    log('✗ LightweightCharts library failed to load');
+                }
+            }, 1000);
+        });
+        
+    </script>
+</body>
+</html>

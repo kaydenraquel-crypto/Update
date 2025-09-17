@@ -1,0 +1,14 @@
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\bin\Debug\net8.0\NovaAgentDemo.exe
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\bin\Debug\net8.0\NovaAgentDemo.deps.json
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\bin\Debug\net8.0\NovaAgentDemo.runtimeconfig.json
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\bin\Debug\net8.0\NovaAgentDemo.dll
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\bin\Debug\net8.0\NovaAgentDemo.pdb
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.AssemblyInfoInputs.cache
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.AssemblyInfo.cs
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.csproj.CoreCompileInputs.cache
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.dll
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\refint\NovaAgentDemo.dll
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.pdb
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\NovaAgentDemo.genruntimeconfig.cache
+C:\Users\Nova_\PROJECTS\NovaSignal-Desktop\agents\obj\Debug\net8.0\ref\NovaAgentDemo.dll

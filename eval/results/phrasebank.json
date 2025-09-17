@@ -1,0 +1,6 @@
+{
+  "task": "phrasebank_sentiment",
+  "status": "skipped",
+  "reason": "dataset_unavailable: Dataset scripts are no longer supported, but found financial_phrasebank.py",
+  "elapsed_sec": 0.0
+}

@@ -1,0 +1,166 @@
+# NovaSignal Real-Time Streaming Configuration
+# ==========================================
+
+# Server Configuration
+server:
+  host: "0.0.0.0"
+  port: 8004
+  debug: false
+  log_level: "INFO"
+  workers: 1
+  max_connections: 1000
+  keepalive_timeout: 65
+
+# WebSocket Configuration
+websocket:
+  ping_interval: 20
+  ping_timeout: 10
+  max_size: 1048576  # 1MB
+  compression_enabled: true
+
+# Data Sources Configuration
+data_sources:
+  # Binance (Crypto)
+  binance:
+    enabled: true
+    base_url: "wss://stream.binance.com:9443"
+    api_url: "https://api.binance.com"
+    priority: 10
+
+  # Alpha Vantage (Stocks/Forex)
+  alpha_vantage:
+    enabled: false  # Set to true and add API key
+    api_key: "${ALPHA_VANTAGE_API_KEY}"
+    base_url: "https://www.alphavantage.co/query"
+    priority: 20
+    rate_limit: 5  # calls per minute
+
+  # IEX Cloud (US Equities)
+  iex_cloud:
+    enabled: false  # Set to true and add API key
+    api_key: "${IEX_CLOUD_API_KEY}"
+    sandbox: false
+    base_url: "https://cloud.iexapis.com/stable"
+    priority: 15
+
+  # Polygon.io (Professional)
+  polygon:
+    enabled: false  # Set to true and add API key
+    api_key: "${POLYGON_API_KEY}"
+    base_url: "https://api.polygon.io"
+    priority: 5
+
+  # Yahoo Finance (Fallback)
+  yahoo_finance:
+    enabled: true
+    priority: 90
+
+# Redis Configuration
+redis:
+  url: "redis://localhost:6379"
+  db: 0
+  decode_responses: false
+  socket_timeout: 5
+  socket_connect_timeout: 5
+  compression_threshold: 1024
+  max_connections: 20
+
+# InfluxDB Configuration
+influxdb:
+  url: "http://localhost:8086"
+  token: "${INFLUXDB_TOKEN}"
+  org: "novacorp"
+  bucket: "market_data"
+  batch_size: 1000
+  flush_interval: 10  # seconds
+
+# Performance Monitoring
+monitoring:
+  enabled: true
+  system_monitoring_interval: 5  # seconds
+  metrics_recording_interval: 10  # seconds
+  alert_check_interval: 30  # seconds
+  optimization_interval: 300  # seconds
+  max_metric_samples: 10000
+
+  # Alert Thresholds
+  thresholds:
+    system:
+      cpu_usage_warning: 80
+      cpu_usage_critical: 95
+      memory_usage_warning: 85
+      memory_usage_critical: 95
+      disk_usage_warning: 80
+      disk_usage_critical: 90
+
+    streaming:
+      latency_warning_ms: 100
+      latency_critical_ms: 500
+      error_rate_warning: 1.0
+      error_rate_critical: 5.0
+      memory_usage_warning_mb: 1000
+      memory_usage_critical_mb: 2000
+      connections_warning: 500
+      connections_critical: 900
+
+# Data Processing
+processing:
+  max_price_buffer_size: 500
+  max_candle_history: 5000
+  technical_indicators:
+    rsi_period: 14
+    macd_fast: 12
+    macd_slow: 26
+    macd_signal: 9
+    bollinger_period: 20
+    bollinger_std: 2
+    sma_periods: [20, 50, 200]
+    ema_periods: [20, 50]
+
+  # Pattern Recognition
+  pattern_detection:
+    enabled: true
+    min_candles_required: 20
+    support_resistance_window: 10
+    trend_analysis_period: 20
+
+# Caching Strategy
+caching:
+  tick_data_ttl: 300  # 5 minutes
+  ohlcv_data_ttl: 3600  # 1 hour
+  indicators_ttl: 60  # 1 minute
+  market_summary_ttl: 300  # 5 minutes
+
+# Rate Limiting
+rate_limiting:
+  enabled: true
+  default_limit: 100  # requests per minute
+  burst_limit: 200
+
+# Security
+security:
+  cors_enabled: true
+  cors_origins: ["*"]
+  max_request_size: 1048576  # 1MB
+
+# Logging
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file_enabled: true
+  file_path: "logs/streaming.log"
+  max_file_size: 10485760  # 10MB
+  backup_count: 5
+
+# Development Settings
+development:
+  mock_data_enabled: true
+  mock_data_symbols: ["BTCUSDT", "ETHUSDT", "AAPL", "MSFT"]
+  mock_data_interval: 0.1  # seconds
+
+# Production Settings
+production:
+  debug: false
+  auto_reload: false
+  access_log: true
+  use_colors: false

@@ -1,0 +1,352 @@
+{
+  "agentConfigurations": {
+    "MovingAverage": {
+      "name": "Moving Average Agent",
+      "description": "Dual moving average crossover strategy for trend following",
+      "defaultParameters": {
+        "FastPeriod": 10,
+        "SlowPeriod": 20,
+        "PositionSize": 100.0,
+        "UpdateIntervalMs": 5000,
+        "Symbol": "AAPL"
+      },
+      "riskManagement": {
+        "MaxPositionSize": 1000,
+        "MaxDailyLoss": 500,
+        "RiskPerTrade": 0.02
+      },
+      "complexity": "Basic",
+      "category": "Strategy"
+    },
+    
+    "RSI": {
+      "name": "RSI Overbought/Oversold Agent",
+      "description": "Mean reversion strategy using RSI overbought/oversold levels",
+      "defaultParameters": {
+        "RSIPeriod": 14,
+        "OverboughtLevel": 70.0,
+        "OversoldLevel": 30.0,
+        "PositionSize": 100.0,
+        "UpdateIntervalMs": 3000,
+        "Symbol": "BTCUSDT",
+        "MinSignalIntervalMs": 30000
+      },
+      "riskManagement": {
+        "MaxPositionSize": 1000,
+        "MaxDailyLoss": 300,
+        "RiskPerTrade": 0.015
+      },
+      "complexity": "Intermediate",
+      "category": "Strategy"
+    },
+    
+    "BollingerBands": {
+      "name": "Bollinger Bands Squeeze Agent",
+      "description": "Volatility breakout strategy based on Bollinger Band patterns",
+      "defaultParameters": {
+        "Period": 20,
+        "StandardDeviations": 2.0,
+        "SqueezeThreshold": 0.05,
+        "BreakoutThreshold": 0.02,
+        "PositionSize": 100.0,
+        "UpdateIntervalMs": 4000,
+        "Symbol": "ETHUSDT",
+        "MinSignalIntervalMs": 30000
+      },
+      "riskManagement": {
+        "MaxPositionSize": 1200,
+        "MaxDailyLoss": 400,
+        "RiskPerTrade": 0.02
+      },
+      "complexity": "Intermediate",
+      "category": "Strategy"
+    },
+    
+    "MACD": {
+      "name": "MACD Divergence Agent",
+      "description": "Momentum strategy with MACD crossovers and divergence detection",
+      "defaultParameters": {
+        "FastPeriod": 12,
+        "SlowPeriod": 26,
+        "SignalPeriod": 9,
+        "PositionSize": 100.0,
+        "UpdateIntervalMs": 3500,
+        "Symbol": "AAPL",
+        "MinSignalIntervalMs": 25000,
+        "EnableDivergence": true
+      },
+      "riskManagement": {
+        "MaxPositionSize": 800,
+        "MaxDailyLoss": 350,
+        "RiskPerTrade": 0.018
+      },
+      "complexity": "Advanced",
+      "category": "Strategy"
+    },
+    
+    "NewsSentiment": {
+      "name": "News Sentiment Agent",
+      "description": "Real-time news sentiment analysis and market impact assessment",
+      "defaultParameters": {
+        "UpdateIntervalMs": 10000,
+        "Symbol": "BTCUSDT",
+        "SentimentThreshold": 0.6,
+        "NewsLookbackMinutes": 60,
+        "EnableTradingSignals": false,
+        "PositionSize": 50.0,
+        "HighImpactMultiplier": 1.5
+      },
+      "riskManagement": {
+        "MaxPositionSize": 500,
+        "MaxDailyLoss": 200,
+        "RiskPerTrade": 0.01
+      },
+      "complexity": "Advanced",
+      "category": "Intelligence"
+    },
+    
+    "StrategyCoordinator": {
+      "name": "Strategy Coordinator Agent",
+      "description": "Multi-agent orchestration and signal consensus management",
+      "defaultParameters": {
+        "UpdateIntervalMs": 5000,
+        "MinConsensusThreshold": 0.6,
+        "SignalAggregationWindowMs": 30000,
+        "EnableConflictResolution": true,
+        "EnablePerformanceWeighting": true,
+        "BasePositionSize": 100.0
+      },
+      "riskManagement": {
+        "MaxPositionSize": 2000,
+        "MaxDailyLoss": 800,
+        "RiskPerTrade": 0.025
+      },
+      "complexity": "Expert",
+      "category": "Supervisor"
+    },
+    
+    "PerformanceAnalytics": {
+      "name": "Performance Analytics Agent",
+      "description": "Advanced performance tracking and strategy analysis",
+      "defaultParameters": {
+        "UpdateIntervalMs": 15000,
+        "AnalysisWindowHours": 24,
+        "DrawdownAlertThreshold": 0.15,
+        "LowWinRateAlert": 0.35,
+        "EnablePerformanceAlerts": true,
+        "MinTradesForAnalysis": 5
+      },
+      "riskManagement": {
+        "MaxPositionSize": 0,
+        "MaxDailyLoss": 0,
+        "RiskPerTrade": 0
+      },
+      "complexity": "Basic",
+      "category": "Monitor"
+    },
+    
+    "RiskManager": {
+      "name": "Risk Manager Agent",
+      "description": "Portfolio-wide risk management and stop-loss enforcement",
+      "defaultParameters": {
+        "UpdateIntervalMs": 2000,
+        "MaxPortfolioRisk": 0.1,
+        "StopLossPercentage": 0.05,
+        "TakeProfitPercentage": 0.1,
+        "MaxPositionSize": 500.0,
+        "MaxConcurrentPositions": 10,
+        "RiskCheckIntervalMs": 5000
+      },
+      "riskManagement": {
+        "MaxPositionSize": 0,
+        "MaxDailyLoss": 0,
+        "RiskPerTrade": 0
+      },
+      "complexity": "Basic",
+      "category": "Risk"
+    }
+  },
+  
+  "tradingSystemProfiles": {
+    "Conservative": {
+      "description": "Low-risk trading system focused on capital preservation",
+      "agents": [
+        {
+          "type": "MovingAverage",
+          "customParameters": {
+            "FastPeriod": 20,
+            "SlowPeriod": 50
+          }
+        },
+        {
+          "type": "RSI",
+          "customParameters": {
+            "OverboughtLevel": 75.0,
+            "OversoldLevel": 25.0
+          }
+        },
+        {
+          "type": "RiskManager"
+        },
+        {
+          "type": "PerformanceAnalytics"
+        }
+      ]
+    },
+    
+    "Aggressive": {
+      "description": "High-frequency trading system with multiple strategies",
+      "agents": [
+        {
+          "type": "RSI",
+          "customParameters": {
+            "OverboughtLevel": 65.0,
+            "OversoldLevel": 35.0
+          }
+        },
+        {
+          "type": "MACD",
+          "customParameters": {
+            "EnableDivergence": true
+          }
+        },
+        {
+          "type": "BollingerBands"
+        },
+        {
+          "type": "StrategyCoordinator"
+        },
+        {
+          "type": "PerformanceAnalytics"
+        }
+      ]
+    },
+    
+    "Professional": {
+      "description": "Comprehensive trading system with all major components",
+      "agents": [
+        {
+          "type": "MovingAverage"
+        },
+        {
+          "type": "RSI"
+        },
+        {
+          "type": "MACD"
+        },
+        {
+          "type": "BollingerBands"
+        },
+        {
+          "type": "NewsSentiment",
+          "customParameters": {
+            "EnableTradingSignals": false
+          }
+        },
+        {
+          "type": "StrategyCoordinator"
+        },
+        {
+          "type": "RiskManager"
+        },
+        {
+          "type": "PerformanceAnalytics"
+        }
+      ]
+    },
+    
+    "Research": {
+      "description": "Analysis-focused system for market research",
+      "agents": [
+        {
+          "type": "NewsSentiment"
+        },
+        {
+          "type": "PerformanceAnalytics",
+          "customParameters": {
+            "AnalysisWindowHours": 168
+          }
+        }
+      ]
+    }
+  },
+  
+  "marketConditionRecommendations": {
+    "Trending": ["MovingAverage", "MACD", "StrategyCoordinator"],
+    "RangeBound": ["RSI", "BollingerBands", "RiskManager"],
+    "HighVolatility": ["BollingerBands", "RiskManager", "PerformanceAnalytics"],
+    "LowVolatility": ["RSI", "MovingAverage", "NewsSentiment"],
+    "NewsEvent": ["NewsSentiment", "RiskManager", "PerformanceAnalytics"],
+    "Uncertain": ["PerformanceAnalytics", "RiskManager"]
+  },
+  
+  "validationRules": {
+    "MovingAverage": {
+      "FastPeriod": {
+        "type": "integer",
+        "min": 1,
+        "max": 200,
+        "mustBeLessThan": "SlowPeriod"
+      },
+      "SlowPeriod": {
+        "type": "integer", 
+        "min": 2,
+        "max": 500,
+        "mustBeGreaterThan": "FastPeriod"
+      }
+    },
+    
+    "RSI": {
+      "RSIPeriod": {
+        "type": "integer",
+        "min": 2,
+        "max": 50
+      },
+      "OverboughtLevel": {
+        "type": "double",
+        "min": 50,
+        "max": 100,
+        "mustBeGreaterThan": "OversoldLevel"
+      },
+      "OversoldLevel": {
+        "type": "double",
+        "min": 0,
+        "max": 50,
+        "mustBeLessThan": "OverboughtLevel"
+      }
+    },
+    
+    "BollingerBands": {
+      "Period": {
+        "type": "integer",
+        "min": 5,
+        "max": 100
+      },
+      "StandardDeviations": {
+        "type": "double",
+        "min": 0.5,
+        "max": 5.0
+      }
+    },
+    
+    "MACD": {
+      "FastPeriod": {
+        "type": "integer",
+        "min": 1,
+        "max": 50,
+        "mustBeLessThan": "SlowPeriod"
+      },
+      "SlowPeriod": {
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "mustBeGreaterThan": "FastPeriod"
+      },
+      "SignalPeriod": {
+        "type": "integer",
+        "min": 1,
+        "max": 50
+      }
+    }
+  }
+}

@@ -1,0 +1,1022 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NovaSignalDesktop.Models.Trading;
+
+namespace NovaSignalDesktop.Services.Trading;
+
+/// <summary>
+/// Advanced market scanner for finding trading opportunities
+/// </summary>
+public class MarketScannerService : INotifyPropertyChanged
+{
+    private readonly ConcurrentDictionary<string, MarketDataSnapshot> _marketData = new();
+    private readonly ConcurrentDictionary<string, List<MarketScanResult>> _scanResults = new();
+    private readonly ConcurrentDictionary<string, Watchlist> _watchlists = new();
+    private readonly Timer _scanTimer;
+    private readonly Timer _marketDataTimer;
+    private readonly IRealTimeDataService _dataService;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event Action<string, List<MarketScanResult>>? ScanCompleted; // ScanName, Results
+    public event Action<Watchlist>? WatchlistUpdated;
+    public event Action<PriceAlert>? PriceAlertTriggered;
+    public event Action<MarketOverview>? MarketOverviewUpdated;
+
+    private bool _isRunning;
+    public bool IsRunning
+    {
+        get => _isRunning;
+        private set
+        {
+            _isRunning = value;
+            OnPropertyChanged(nameof(IsRunning));
+        }
+    }
+
+    public IReadOnlyDictionary<string, List<MarketScanResult>> ScanResults => _scanResults;
+    public IReadOnlyDictionary<string, Watchlist> Watchlists => _watchlists;
+    public IReadOnlyDictionary<string, MarketDataSnapshot> MarketData => _marketData;
+    public MarketOverview CurrentMarketOverview { get; private set; } = new();
+
+    // Built-in scan criteria
+    public Dictionary<string, ScanCriteria> PresetScans { get; private set; } = new();
+
+    public MarketScannerService(IRealTimeDataService dataService)
+    {
+        _dataService = dataService;
+
+        // Run scans every 5 minutes
+        _scanTimer = new Timer(RunAllScans, null, Timeout.Infinite, Timeout.Infinite);
+
+        // Update market data every 30 seconds
+        _marketDataTimer = new Timer(UpdateMarketData, null, Timeout.Infinite, Timeout.Infinite);
+
+        InitializePresetScans();
+    }
+
+    /// <summary>
+    /// Start market scanner service
+    /// </summary>
+    public async Task StartAsync()
+    {
+        if (IsRunning) return;
+
+        await InitializeAsync();
+
+        _scanTimer.Change(TimeSpan.Zero, TimeSpan.FromMinutes(5));
+        _marketDataTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(30));
+
+        IsRunning = true;
+    }
+
+    /// <summary>
+    /// Stop market scanner service
+    /// </summary>
+    public Task StopAsync()
+    {
+        _scanTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        _marketDataTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        IsRunning = false;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Run market scan with specific criteria
+    /// </summary>
+    public async Task<List<MarketScanResult>> RunScanAsync(ScanCriteria criteria)
+    {
+        try
+        {
+            var universe = GetScanUniverse();
+            var results = new List<MarketScanResult>();
+
+            foreach (var symbol in universe)
+            {
+                if (!_marketData.TryGetValue(symbol, out var marketData))
+                    continue;
+
+                if (await EvaluateCriteria(marketData, criteria))
+                {
+                    var scanResult = CreateScanResult(marketData, criteria);
+                    results.Add(scanResult);
+                }
+            }
+
+            // Sort and limit results
+            var sortedResults = SortScanResults(results, criteria);
+            var limitedResults = sortedResults.Take(criteria.MaxResults).ToList();
+
+            _scanResults[criteria.Name] = limitedResults;
+            ScanCompleted?.Invoke(criteria.Name, limitedResults);
+
+            return limitedResults;
+        }
+        catch (Exception ex)
+        {
+            throw new Exception($"Scan error: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Create new watchlist
+    /// </summary>
+    public Watchlist CreateWatchlist(string name, string description = "", WatchlistType type = WatchlistType.Personal)
+    {
+        var watchlist = new Watchlist
+        {
+            Name = name,
+            Description = description,
+            Type = type,
+            CreatedBy = Environment.UserName
+        };
+
+        _watchlists[watchlist.Id] = watchlist;
+        return watchlist;
+    }
+
+    /// <summary>
+    /// Add symbol to watchlist
+    /// </summary>
+    public async Task AddToWatchlistAsync(string watchlistId, string symbol, string? notes = null)
+    {
+        if (!_watchlists.TryGetValue(watchlistId, out var watchlist))
+            throw new ArgumentException("Watchlist not found");
+
+        watchlist.AddSymbol(symbol, notes);
+
+        // Get current market data for the symbol
+        var marketData = await _dataService.GetQuoteAsync(symbol);
+        if (marketData != null)
+        {
+            _marketData[symbol] = marketData;
+
+            // Update watchlist item with market data
+            var item = watchlist.Items.FirstOrDefault(i => i.Symbol == symbol);
+            if (item != null)
+            {
+                item.MarketData = marketData;
+            }
+        }
+
+        WatchlistUpdated?.Invoke(watchlist);
+    }
+
+    /// <summary>
+    /// Remove symbol from watchlist
+    /// </summary>
+    public void RemoveFromWatchlist(string watchlistId, string symbol)
+    {
+        if (!_watchlists.TryGetValue(watchlistId, out var watchlist))
+            throw new ArgumentException("Watchlist not found");
+
+        watchlist.RemoveSymbol(symbol);
+        WatchlistUpdated?.Invoke(watchlist);
+    }
+
+    /// <summary>
+    /// Create price alert
+    /// </summary>
+    public PriceAlert CreatePriceAlert(string symbol, AlertCondition condition, double targetPrice,
+        string message = "", NotificationMethod method = NotificationMethod.Desktop)
+    {
+        var alert = new PriceAlert
+        {
+            Symbol = symbol,
+            Condition = condition,
+            TargetPrice = targetPrice,
+            Message = string.IsNullOrEmpty(message) ? $"{symbol} {condition} ${targetPrice:F2}" : message,
+            NotificationMethod = method
+        };
+
+        // Add to default watchlist alerts
+        var defaultWatchlist = GetOrCreateDefaultWatchlist();
+        defaultWatchlist.Alerts.Add(alert);
+
+        return alert;
+    }
+
+    /// <summary>
+    /// Get top movers (gainers and losers)
+    /// </summary>
+    public (List<MarketScanResult> Gainers, List<MarketScanResult> Losers) GetTopMovers(int count = 10)
+    {
+        var allData = _marketData.Values.Where(m => m.Volume > 100000).ToList(); // Min volume filter
+
+        var gainers = allData
+            .Where(m => m.ChangePercent > 0)
+            .OrderByDescending(m => m.ChangePercent)
+            .Take(count)
+            .Select(m => new MarketScanResult
+            {
+                Symbol = m.Symbol,
+                Price = m.LastPrice,
+                Change = m.Change,
+                ChangePercent = m.ChangePercent,
+                Volume = m.Volume,
+                VolumeRatio = m.VolumeRatio,
+                ScannerScore = m.ChangePercent,
+                ScannerReason = "Top Gainer",
+                ScanTime = DateTime.Now
+            })
+            .ToList();
+
+        var losers = allData
+            .Where(m => m.ChangePercent < 0)
+            .OrderBy(m => m.ChangePercent)
+            .Take(count)
+            .Select(m => new MarketScanResult
+            {
+                Symbol = m.Symbol,
+                Price = m.LastPrice,
+                Change = m.Change,
+                ChangePercent = m.ChangePercent,
+                Volume = m.Volume,
+                VolumeRatio = m.VolumeRatio,
+                ScannerScore = Math.Abs(m.ChangePercent),
+                ScannerReason = "Top Loser",
+                ScanTime = DateTime.Now
+            })
+            .ToList();
+
+        return (gainers, losers);
+    }
+
+    /// <summary>
+    /// Get most active stocks by volume
+    /// </summary>
+    public List<MarketScanResult> GetMostActive(int count = 20)
+    {
+        return _marketData.Values
+            .OrderByDescending(m => m.Volume)
+            .Take(count)
+            .Select(m => new MarketScanResult
+            {
+                Symbol = m.Symbol,
+                Price = m.LastPrice,
+                Change = m.Change,
+                ChangePercent = m.ChangePercent,
+                Volume = m.Volume,
+                VolumeRatio = m.VolumeRatio,
+                ScannerScore = m.Volume,
+                ScannerReason = "High Volume",
+                ScanTime = DateTime.Now
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Generate market heat map data
+    /// </summary>
+    public List<HeatMapData> GenerateHeatMap(string category = "SP500")
+    {
+        var symbols = GetHeatMapUniverse(category);
+        var heatMapData = new List<HeatMapData>();
+
+        foreach (var symbol in symbols)
+        {
+            if (_marketData.TryGetValue(symbol, out var marketData))
+            {
+                heatMapData.Add(new HeatMapData
+                {
+                    Symbol = symbol,
+                    Name = GetCompanyName(symbol),
+                    Sector = GetSector(symbol),
+                    MarketCap = marketData.MarketCap,
+                    ChangePercent = marketData.ChangePercent,
+                    Volume = marketData.Volume,
+                    Weight = GetIndexWeight(symbol, category)
+                });
+            }
+        }
+
+        return heatMapData.OrderByDescending(h => h.Weight).ToList();
+    }
+
+    /// <summary>
+    /// Get current market overview
+    /// </summary>
+    public MarketOverview GetMarketOverview()
+    {
+        var overview = new MarketOverview
+        {
+            LastUpdate = DateTime.Now,
+            OverallStatus = GetMarketStatus()
+        };
+
+        // Calculate market breadth
+        var allStocks = _marketData.Values.Where(m => m.AssetType == AssetType.Stock).ToList();
+        overview.Advancing = allStocks.Count(s => s.Change > 0);
+        overview.Declining = allStocks.Count(s => s.Change < 0);
+        overview.Unchanged = allStocks.Count(s => s.Change == 0);
+
+        // New highs/lows (simplified)
+        overview.NewHighs = allStocks.Count(s => s.LastPrice >= s.High * 0.99);
+        overview.NewLows = allStocks.Count(s => s.LastPrice <= s.Low * 1.01);
+
+        // Total volume
+        overview.TotalVolume = allStocks.Sum(s => s.Volume);
+
+        // VIX simulation
+        overview.VIX = SimulateVIX();
+        overview.VIXChange = overview.VIX - 20; // Assume 20 baseline
+
+        // Sector performance
+        overview.Sectors = CalculateSectorPerformance();
+
+        // Major indices
+        overview.Indices = GetMajorIndices();
+
+        CurrentMarketOverview = overview;
+        MarketOverviewUpdated?.Invoke(overview);
+
+        return overview;
+    }
+
+    /// <summary>
+    /// Initialize market scanner
+    /// </summary>
+    private async Task InitializeAsync()
+    {
+        // Initialize demo market data
+        var demoSymbols = GetDemoUniverse();
+        foreach (var symbol in demoSymbols)
+        {
+            var marketData = await GenerateDemoMarketData(symbol);
+            _marketData[symbol] = marketData;
+        }
+
+        // Create default watchlists
+        CreateDefaultWatchlists();
+
+        // Run initial scans
+        foreach (var preset in PresetScans.Values)
+        {
+            await RunScanAsync(preset);
+        }
+    }
+
+    /// <summary>
+    /// Initialize preset scan criteria
+    /// </summary>
+    private void InitializePresetScans()
+    {
+        PresetScans["TopGainers"] = new ScanCriteria
+        {
+            Name = "Top Gainers",
+            Type = ScanType.TopGainers,
+            MinChangePercent = 5,
+            MinVolume = 100000,
+            MinPrice = 1,
+            MaxResults = 20,
+            SortBy = "ChangePercent",
+            SortDescending = true
+        };
+
+        PresetScans["TopLosers"] = new ScanCriteria
+        {
+            Name = "Top Losers",
+            Type = ScanType.TopLosers,
+            MaxChangePercent = -5,
+            MinVolume = 100000,
+            MinPrice = 1,
+            MaxResults = 20,
+            SortBy = "ChangePercent",
+            SortDescending = false
+        };
+
+        PresetScans["HighVolume"] = new ScanCriteria
+        {
+            Name = "High Volume",
+            Type = ScanType.HighVolume,
+            MinVolumeRatio = 2.0,
+            MinVolume = 500000,
+            MaxResults = 25,
+            SortBy = "VolumeRatio",
+            SortDescending = true
+        };
+
+        PresetScans["NewHighs"] = new ScanCriteria
+        {
+            Name = "New Highs",
+            Type = ScanType.NewHighs,
+            MinPrice = 5,
+            MinVolume = 100000,
+            MaxResults = 30,
+            CustomFilters = new Dictionary<string, object> { ["NearHigh"] = true }
+        };
+
+        PresetScans["BreakoutCandidates"] = new ScanCriteria
+        {
+            Name = "Breakout Candidates",
+            Type = ScanType.BreakoutUp,
+            MinRSI = 50,
+            MaxRSI = 70,
+            MinVolume = 200000,
+            AboveSMA20 = true,
+            MaxResults = 15
+        };
+
+        PresetScans["OversoldBounce"] = new ScanCriteria
+        {
+            Name = "Oversold Bounce",
+            Type = ScanType.TechnicalBuy,
+            MinRSI = 20,
+            MaxRSI = 35,
+            MinChangePercent = 2,
+            MaxResults = 10
+        };
+    }
+
+    /// <summary>
+    /// Create default watchlists
+    /// </summary>
+    private void CreateDefaultWatchlists()
+    {
+        // Market indices watchlist
+        var indicesWatchlist = CreateWatchlist("Market Indices", "Major market indices", WatchlistType.System);
+        var indices = new[] { "SPY", "QQQ", "IWM", "VTI", "DIA" };
+        foreach (var index in indices)
+        {
+            indicesWatchlist.AddSymbol(index);
+        }
+
+        // FAANG watchlist
+        var faangWatchlist = CreateWatchlist("FAANG Stocks", "Facebook, Apple, Amazon, Netflix, Google");
+        var faang = new[] { "META", "AAPL", "AMZN", "NFLX", "GOOGL" };
+        foreach (var stock in faang)
+        {
+            faangWatchlist.AddSymbol(stock);
+        }
+
+        // Most active watchlist
+        var activeWatchlist = CreateWatchlist("Most Active", "Most actively traded stocks", WatchlistType.System);
+        var mostActive = new[] { "TSLA", "NVDA", "AMD", "AAPL", "MSFT", "AMZN", "SPY", "QQQ" };
+        foreach (var stock in mostActive)
+        {
+            activeWatchlist.AddSymbol(stock);
+        }
+    }
+
+    /// <summary>
+    /// Run all preset scans
+    /// </summary>
+    private async void RunAllScans(object? state)
+    {
+        try
+        {
+            var tasks = PresetScans.Values.Select(RunScanAsync);
+            await Task.WhenAll(tasks);
+
+            // Update market overview
+            GetMarketOverview();
+        }
+        catch (Exception ex)
+        {
+            // Log error but continue
+            Console.WriteLine($"Scan error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Update market data for all symbols
+    /// </summary>
+    private async void UpdateMarketData(object? state)
+    {
+        try
+        {
+            var symbols = _marketData.Keys.ToList();
+            foreach (var symbol in symbols)
+            {
+                var updatedData = await GenerateDemoMarketData(symbol);
+                _marketData[symbol] = updatedData;
+            }
+
+            // Update watchlists with new market data
+            foreach (var watchlist in _watchlists.Values)
+            {
+                var hasUpdates = false;
+                foreach (var item in watchlist.Items)
+                {
+                    if (_marketData.TryGetValue(item.Symbol, out var marketData))
+                    {
+                        item.MarketData = marketData;
+                        hasUpdates = true;
+
+                        // Check price alerts
+                        await CheckPriceAlerts(watchlist, item, marketData);
+                    }
+                }
+
+                if (hasUpdates)
+                {
+                    WatchlistUpdated?.Invoke(watchlist);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Market data update error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Evaluate if market data meets scan criteria
+    /// </summary>
+    private async Task<bool> EvaluateCriteria(MarketDataSnapshot marketData, ScanCriteria criteria)
+    {
+        // Price filters
+        if (criteria.MinPrice.HasValue && marketData.LastPrice < criteria.MinPrice.Value) return false;
+        if (criteria.MaxPrice.HasValue && marketData.LastPrice > criteria.MaxPrice.Value) return false;
+
+        // Change filters
+        if (criteria.MinChange.HasValue && marketData.Change < criteria.MinChange.Value) return false;
+        if (criteria.MaxChange.HasValue && marketData.Change > criteria.MaxChange.Value) return false;
+        if (criteria.MinChangePercent.HasValue && marketData.ChangePercent < criteria.MinChangePercent.Value) return false;
+        if (criteria.MaxChangePercent.HasValue && marketData.ChangePercent > criteria.MaxChangePercent.Value) return false;
+
+        // Volume filters
+        if (criteria.MinVolume.HasValue && marketData.Volume < criteria.MinVolume.Value) return false;
+        if (criteria.MinVolumeRatio.HasValue && marketData.VolumeRatio < criteria.MinVolumeRatio.Value) return false;
+        if (criteria.MinDollarVolume.HasValue && (marketData.Volume * marketData.LastPrice) < criteria.MinDollarVolume.Value) return false;
+
+        // Fundamental filters
+        if (criteria.MinMarketCap.HasValue && marketData.MarketCap < criteria.MinMarketCap.Value) return false;
+        if (criteria.MaxMarketCap.HasValue && marketData.MarketCap > criteria.MaxMarketCap.Value) return false;
+        if (criteria.MinPE.HasValue && marketData.PE < criteria.MinPE.Value) return false;
+        if (criteria.MaxPE.HasValue && marketData.PE > criteria.MaxPE.Value) return false;
+
+        // Technical filters
+        if (criteria.MinRSI.HasValue && marketData.RSI < criteria.MinRSI.Value) return false;
+        if (criteria.MaxRSI.HasValue && marketData.RSI > criteria.MaxRSI.Value) return false;
+        if (criteria.AboveSMA20 == true && marketData.LastPrice <= marketData.SMA20) return false;
+        if (criteria.AboveSMA50 == true && marketData.LastPrice <= marketData.SMA50) return false;
+        if (criteria.AboveSMA200 == true && marketData.LastPrice <= marketData.SMA200) return false;
+        if (criteria.BullishMACD == true && marketData.MACD <= marketData.MACDSignal) return false;
+
+        // Custom filters
+        if (criteria.CustomFilters.ContainsKey("NearHigh"))
+        {
+            if (marketData.LastPrice < marketData.High * 0.99) return false;
+        }
+
+        return await Task.FromResult(true);
+    }
+
+    /// <summary>
+    /// Create scan result from market data
+    /// </summary>
+    private MarketScanResult CreateScanResult(MarketDataSnapshot marketData, ScanCriteria criteria)
+    {
+        var result = new MarketScanResult
+        {
+            Symbol = marketData.Symbol,
+            Name = GetCompanyName(marketData.Symbol),
+            Sector = GetSector(marketData.Symbol),
+            Exchange = marketData.Exchange,
+            Price = marketData.LastPrice,
+            Change = marketData.Change,
+            ChangePercent = marketData.ChangePercent,
+            Volume = marketData.Volume,
+            VolumeRatio = marketData.VolumeRatio,
+            MarketCap = marketData.MarketCap,
+            PE = marketData.PE,
+            Beta = marketData.Beta,
+            RSI = marketData.RSI,
+            ScanTime = DateTime.Now
+        };
+
+        // Calculate scanner score based on criteria type
+        result.ScannerScore = criteria.Type switch
+        {
+            ScanType.TopGainers => marketData.ChangePercent,
+            ScanType.TopLosers => Math.Abs(marketData.ChangePercent),
+            ScanType.HighVolume => marketData.VolumeRatio,
+            ScanType.MostActive => marketData.Volume,
+            ScanType.NewHighs => (marketData.LastPrice / marketData.High) * 100,
+            _ => Math.Abs(marketData.ChangePercent)
+        };
+
+        // Generate signals
+        result.Signals = GenerateSignals(marketData);
+        result.ScannerReason = GenerateScannerReason(marketData, criteria);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Generate trading signals for a symbol
+    /// </summary>
+    private List<string> GenerateSignals(MarketDataSnapshot marketData)
+    {
+        var signals = new List<string>();
+
+        // Volume signals
+        if (marketData.VolumeRatio > 2) signals.Add("High Volume");
+        if (marketData.VolumeRatio > 5) signals.Add("Unusual Volume");
+
+        // Price action signals
+        if (marketData.ChangePercent > 5) signals.Add("Strong Bullish");
+        if (marketData.ChangePercent < -5) signals.Add("Strong Bearish");
+
+        // Technical signals
+        if (marketData.RSI > 70) signals.Add("Overbought");
+        if (marketData.RSI < 30) signals.Add("Oversold");
+        if (marketData.LastPrice > marketData.SMA20 && marketData.SMA20 > marketData.SMA50) signals.Add("Uptrend");
+        if (marketData.MACD > marketData.MACDSignal) signals.Add("MACD Bullish");
+
+        // Momentum signals
+        if (marketData.LastPrice >= marketData.High * 0.99) signals.Add("Near High");
+        if (marketData.LastPrice <= marketData.Low * 1.01) signals.Add("Near Low");
+
+        return signals;
+    }
+
+    /// <summary>
+    /// Generate scanner reason
+    /// </summary>
+    private string GenerateScannerReason(MarketDataSnapshot marketData, ScanCriteria criteria)
+    {
+        return criteria.Type switch
+        {
+            ScanType.TopGainers => $"+{marketData.ChangePercent:F1}%",
+            ScanType.TopLosers => $"{marketData.ChangePercent:F1}%",
+            ScanType.HighVolume => $"{marketData.VolumeRatio:F1}x Volume",
+            ScanType.MostActive => $"{marketData.Volume:N0} Vol",
+            ScanType.NewHighs => "Near 52W High",
+            ScanType.BreakoutUp => "Breakout Pattern",
+            ScanType.TechnicalBuy => "Oversold Bounce",
+            _ => "Custom Scan"
+        };
+    }
+
+    /// <summary>
+    /// Sort scan results
+    /// </summary>
+    private List<MarketScanResult> SortScanResults(List<MarketScanResult> results, ScanCriteria criteria)
+    {
+        var sorted = criteria.SortBy switch
+        {
+            "ChangePercent" => criteria.SortDescending
+                ? results.OrderByDescending(r => r.ChangePercent)
+                : results.OrderBy(r => r.ChangePercent),
+            "Volume" => criteria.SortDescending
+                ? results.OrderByDescending(r => r.Volume)
+                : results.OrderBy(r => r.Volume),
+            "VolumeRatio" => criteria.SortDescending
+                ? results.OrderByDescending(r => r.VolumeRatio)
+                : results.OrderBy(r => r.VolumeRatio),
+            "Price" => criteria.SortDescending
+                ? results.OrderByDescending(r => r.Price)
+                : results.OrderBy(r => r.Price),
+            _ => results.OrderByDescending(r => r.ScannerScore)
+        };
+
+        return sorted.ToList();
+    }
+
+    /// <summary>
+    /// Check price alerts for watchlist item
+    /// </summary>
+    private async Task CheckPriceAlerts(Watchlist watchlist, WatchlistItem item, MarketDataSnapshot marketData)
+    {
+        var symbolAlerts = watchlist.Alerts.Where(a => a.Symbol == item.Symbol && a.IsEnabled && !a.IsTriggered).ToList();
+
+        foreach (var alert in symbolAlerts)
+        {
+            var isTriggered = alert.Condition switch
+            {
+                AlertCondition.Above => marketData.LastPrice >= alert.TargetPrice,
+                AlertCondition.Below => marketData.LastPrice <= alert.TargetPrice,
+                AlertCondition.PercentChange => Math.Abs(marketData.ChangePercent) >= alert.TargetPrice,
+                AlertCondition.VolumeSpike => marketData.VolumeRatio >= alert.TargetPrice,
+                _ => false
+            };
+
+            if (isTriggered)
+            {
+                alert.IsTriggered = true;
+                alert.TriggeredTime = DateTime.Now;
+                PriceAlertTriggered?.Invoke(alert);
+            }
+        }
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Get scan universe (list of symbols to scan)
+    /// </summary>
+    private List<string> GetScanUniverse()
+    {
+        return _marketData.Keys.ToList();
+    }
+
+    /// <summary>
+    /// Get demo universe for testing
+    /// </summary>
+    private List<string> GetDemoUniverse()
+    {
+        return new List<string>
+        {
+            // Major indices
+            "SPY", "QQQ", "IWM", "VTI", "DIA",
+
+            // Tech giants
+            "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA", "NVDA", "AMD",
+
+            // Financial
+            "JPM", "BAC", "WFC", "GS", "MS",
+
+            // Healthcare
+            "JNJ", "PFE", "UNH", "ABBV", "BMY",
+
+            // Consumer
+            "WMT", "PG", "KO", "PEP", "NKE",
+
+            // Energy
+            "XOM", "CVX", "COP", "EOG", "SLB",
+
+            // Industrial
+            "BA", "CAT", "GE", "MMM", "HON",
+
+            // Popular meme stocks
+            "GME", "AMC", "BB", "NOK", "PLTR",
+
+            // Crypto-related
+            "COIN", "MSTR", "SQ", "PYPL"
+        };
+    }
+
+    /// <summary>
+    /// Generate demo market data
+    /// </summary>
+    private async Task<MarketDataSnapshot> GenerateDemoMarketData(string symbol)
+    {
+        var random = new Random();
+        var basePrice = GetBasePriceForSymbol(symbol);
+
+        // Generate realistic price movement
+        var change = (random.NextDouble() - 0.5) * 2 * 0.05; // ±5% max change
+        var currentPrice = basePrice * (1 + change);
+
+        var marketData = new MarketDataSnapshot
+        {
+            Symbol = symbol,
+            Exchange = "NASDAQ",
+            AssetType = GetAssetType(symbol),
+            LastPrice = currentPrice,
+            Open = basePrice,
+            High = currentPrice * (1 + Math.Abs(change) * 0.5),
+            Low = currentPrice * (1 - Math.Abs(change) * 0.5),
+            PreviousClose = basePrice,
+            Change = currentPrice - basePrice,
+            ChangePercent = (currentPrice - basePrice) / basePrice * 100,
+            Volume = random.Next(100000, 10000000),
+            AverageVolume = random.Next(500000, 5000000),
+            MarketCap = random.NextInt64(1000000000, 2000000000000), // $1B to $2T
+            PE = random.NextDouble() * 50 + 5, // 5-55 P/E
+            Beta = random.NextDouble() * 2 + 0.5, // 0.5-2.5 beta
+            RSI = random.NextDouble() * 100,
+            SMA20 = currentPrice * (0.95 + random.NextDouble() * 0.1),
+            SMA50 = currentPrice * (0.90 + random.NextDouble() * 0.2),
+            SMA200 = currentPrice * (0.80 + random.NextDouble() * 0.4),
+            VWAP = currentPrice * (0.98 + random.NextDouble() * 0.04),
+            LastUpdate = DateTime.Now,
+            Status = MarketStatus.Open
+        };
+
+        // Set bid/ask
+        var spread = currentPrice * 0.001; // 0.1% spread
+        marketData.Bid = currentPrice - spread / 2;
+        marketData.Ask = currentPrice + spread / 2;
+        marketData.BidSize = random.NextDouble() * 1000 + 100;
+        marketData.AskSize = random.NextDouble() * 1000 + 100;
+
+        // Calculate volume ratio
+        marketData.VolumeRatio = (double)marketData.Volume / marketData.AverageVolume;
+
+        // Generate MACD
+        marketData.MACD = random.NextDouble() * 2 - 1; // -1 to 1
+        marketData.MACDSignal = marketData.MACD + (random.NextDouble() * 0.4 - 0.2);
+
+        return await Task.FromResult(marketData);
+    }
+
+    /// <summary>
+    /// Get base price for symbol (for demo)
+    /// </summary>
+    private double GetBasePriceForSymbol(string symbol)
+    {
+        return symbol switch
+        {
+            "AAPL" => 180.0,
+            "MSFT" => 350.0,
+            "GOOGL" => 140.0,
+            "AMZN" => 145.0,
+            "TSLA" => 250.0,
+            "NVDA" => 450.0,
+            "META" => 320.0,
+            "SPY" => 430.0,
+            "QQQ" => 365.0,
+            "IWM" => 190.0,
+            _ => 50.0 + new Random().NextDouble() * 200
+        };
+    }
+
+    /// <summary>
+    /// Get asset type for symbol
+    /// </summary>
+    private AssetType GetAssetType(string symbol)
+    {
+        return symbol switch
+        {
+            "SPY" or "QQQ" or "IWM" or "VTI" or "DIA" => AssetType.ETF,
+            _ => AssetType.Stock
+        };
+    }
+
+    /// <summary>
+    /// Get company name for symbol
+    /// </summary>
+    private string GetCompanyName(string symbol)
+    {
+        return symbol switch
+        {
+            "AAPL" => "Apple Inc.",
+            "MSFT" => "Microsoft Corporation",
+            "GOOGL" => "Alphabet Inc.",
+            "AMZN" => "Amazon.com Inc.",
+            "TSLA" => "Tesla Inc.",
+            "NVDA" => "NVIDIA Corporation",
+            "META" => "Meta Platforms Inc.",
+            "SPY" => "SPDR S&P 500 ETF",
+            "QQQ" => "Invesco QQQ ETF",
+            _ => $"{symbol} Corporation"
+        };
+    }
+
+    /// <summary>
+    /// Get sector for symbol
+    /// </summary>
+    private string GetSector(string symbol)
+    {
+        return symbol switch
+        {
+            "AAPL" or "MSFT" or "GOOGL" or "META" or "NVDA" or "AMD" => "Technology",
+            "AMZN" or "TSLA" => "Consumer Discretionary",
+            "JPM" or "BAC" or "WFC" => "Financial Services",
+            "JNJ" or "PFE" or "UNH" => "Healthcare",
+            "XOM" or "CVX" => "Energy",
+            "SPY" or "QQQ" or "IWM" or "VTI" => "ETF",
+            _ => "Other"
+        };
+    }
+
+    /// <summary>
+    /// Get heat map universe
+    /// </summary>
+    private List<string> GetHeatMapUniverse(string category)
+    {
+        return category switch
+        {
+            "SP500" => new[] { "AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "META", "NVDA", "JPM", "JNJ", "PG" }.ToList(),
+            "TECH" => new[] { "AAPL", "MSFT", "GOOGL", "META", "NVDA", "AMD", "CRM", "ORCL", "ADBE", "NFLX" }.ToList(),
+            _ => GetDemoUniverse().Take(20).ToList()
+        };
+    }
+
+    /// <summary>
+    /// Get index weight for symbol
+    /// </summary>
+    private double GetIndexWeight(string symbol, string category)
+    {
+        // Simplified weights
+        return symbol switch
+        {
+            "AAPL" => 7.0,
+            "MSFT" => 6.5,
+            "GOOGL" => 4.0,
+            "AMZN" => 3.5,
+            "TSLA" => 2.0,
+            _ => 1.0
+        };
+    }
+
+    /// <summary>
+    /// Calculate sector performance
+    /// </summary>
+    private Dictionary<string, SectorPerformance> CalculateSectorPerformance()
+    {
+        var sectorPerf = new Dictionary<string, SectorPerformance>();
+        var sectors = _marketData.Values.GroupBy(m => GetSector(m.Symbol));
+
+        foreach (var sector in sectors)
+        {
+            var performance = new SectorPerformance
+            {
+                Sector = sector.Key,
+                ChangePercent = sector.Average(s => s.ChangePercent),
+                Volume = sector.Sum(s => s.Volume),
+                CompaniesUp = sector.Count(s => s.Change > 0),
+                CompaniesDown = sector.Count(s => s.Change < 0),
+                TopPerformers = sector.OrderByDescending(s => s.ChangePercent).Take(3).Select(s => s.Symbol).ToList(),
+                BottomPerformers = sector.OrderBy(s => s.ChangePercent).Take(3).Select(s => s.Symbol).ToList()
+            };
+            sectorPerf[sector.Key] = performance;
+        }
+
+        return sectorPerf;
+    }
+
+    /// <summary>
+    /// Get major indices data
+    /// </summary>
+    private Dictionary<string, IndexData> GetMajorIndices()
+    {
+        var indices = new Dictionary<string, IndexData>();
+        var indexSymbols = new[] { "SPY", "QQQ", "IWM", "DIA" };
+
+        foreach (var symbol in indexSymbols)
+        {
+            if (_marketData.TryGetValue(symbol, out var data))
+            {
+                indices[symbol] = new IndexData
+                {
+                    Symbol = symbol,
+                    Name = GetCompanyName(symbol),
+                    Value = data.LastPrice,
+                    Change = data.Change,
+                    ChangePercent = data.ChangePercent,
+                    Volume = data.Volume,
+                    High = data.High,
+                    Low = data.Low,
+                    LastUpdate = data.LastUpdate
+                };
+            }
+        }
+
+        return indices;
+    }
+
+    /// <summary>
+    /// Simulate VIX value
+    /// </summary>
+    private double SimulateVIX()
+    {
+        var random = new Random();
+        // VIX typically ranges from 10-50, with 20 being "normal"
+        return 15 + random.NextDouble() * 20;
+    }
+
+    /// <summary>
+    /// Get current market status
+    /// </summary>
+    private MarketStatus GetMarketStatus()
+    {
+        var now = DateTime.Now;
+        var marketOpen = new TimeSpan(9, 30, 0);
+        var marketClose = new TimeSpan(16, 0, 0);
+        var preMarketStart = new TimeSpan(4, 0, 0);
+        var afterHoursEnd = new TimeSpan(20, 0, 0);
+
+        if (now.DayOfWeek == DayOfWeek.Saturday || now.DayOfWeek == DayOfWeek.Sunday)
+            return MarketStatus.Closed;
+
+        return now.TimeOfDay switch
+        {
+            var t when t >= preMarketStart && t < marketOpen => MarketStatus.PreMarket,
+            var t when t >= marketOpen && t < marketClose => MarketStatus.Open,
+            var t when t >= marketClose && t < afterHoursEnd => MarketStatus.AfterHours,
+            _ => MarketStatus.Closed
+        };
+    }
+
+    /// <summary>
+    /// Get or create default watchlist
+    /// </summary>
+    private Watchlist GetOrCreateDefaultWatchlist()
+    {
+        var defaultWatchlist = _watchlists.Values.FirstOrDefault(w => w.Name == "Default");
+        if (defaultWatchlist == null)
+        {
+            defaultWatchlist = CreateWatchlist("Default", "Default watchlist");
+        }
+        return defaultWatchlist;
+    }
+
+    protected virtual void OnPropertyChanged(string propertyName)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    public void Dispose()
+    {
+        _scanTimer?.Dispose();
+        _marketDataTimer?.Dispose();
+    }
+}

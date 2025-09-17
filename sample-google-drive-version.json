@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "build": "20250916.001",
+  "updateUrl": "",
+  "versionCheckUrl": "",
+  "releaseNotes": "NovaSignal Desktop Suite - Latest version with all fixes",
+  "minimumVersion": "1.0.0",
+  "updateSize": "25MB",
+  "releaseDate": "2025-09-16",
+  "features": [
+    "Fixed launcher issues",
+    "Improved update mechanism",
+    "Enhanced error handling",
+    "Better Google Drive integration"
+  ]
+}

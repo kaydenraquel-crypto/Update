@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  webapp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      - backend
+    networks:
+      - novasignal
+
+  backend:
+    image: novasignal-backend:latest
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://user:password@db:5432/novasignal
+    depends_on:
+      - db
+      - redis
+    networks:
+      - novasignal
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=novasignal
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - novasignal
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - novasignal
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  novasignal:
+    driver: bridge

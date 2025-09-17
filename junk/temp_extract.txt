@@ -1,0 +1,81 @@
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="#238BDF" Width="40" Height="40" CornerRadius="8" Margin="0,0,16,0">
+                                        <TextBlock Text="📋" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Activity Log" Style="{StaticResource SubHeaderTextStyle}" Margin="0,0,0,4"/>
+                                        <TextBlock Text="System events and trading activity" Style="{StaticResource BodyTextStyle}" Margin="0"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="2" Background="#30363D" CornerRadius="4" Padding="8,4" VerticalAlignment="Center">
+                                        <Button Content="Clear" Background="Transparent" Foreground="#8B949E" 
+                                               BorderThickness="0" Cursor="Hand" Padding="0"/>
+                                    </Border>
+                                </Grid>
+                                
+                                <!-- Log Content -->
+                                <Border Background="#21262D" CornerRadius="8" Margin="0,20,0,0" Height="200">
+                                    <ScrollViewer x:Name="LogScrollViewer" Padding="16">
+                                        <TextBlock x:Name="LogTextBlock" FontFamily="Consolas" FontSize="12" 
+                                                  Foreground="#8B949E" LineHeight="18"
+                                                  Text="[02:40:13] NovaSignal Desktop initialized&#x0A;[02:40:14] Connecting to NautilusTrader backend...&#x0A;[02:40:15] SuperNova Bridge starting...&#x0A;[02:40:16] AI Predictor models loaded&#x0A;[02:40:17] System ready for trading&#x0A;[02:40:45] Price update: BTC-USD $43,248.12 (+0.6%)&#x0A;[02:41:02] AI Prediction: BTC-USD BUY signal (87% confidence)&#x0A;[02:41:15] Price update: ETH-USD $2,641.85 (-0.3%)&#x0A;[02:41:30] Agent Supervisor-001: Processing market analysis"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                            </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        
+                        <!-- SuperNova AI Tab -->
+                        <TabItem Header="🤖 SuperNova AI">
+                            <Grid Background="#0D1117">
+                                <local:SuperNovaChat x:Name="SuperNovaChatControl" 
+                                                    RecommendationReceived="SuperNovaChat_RecommendationReceived" 
+                                                    Margin="10"/>
+                            </Grid>
+                        </TabItem>
+                        
+                        <!-- Options Analysis Tab -->
+                        <TabItem Header="📈 Options">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Background="#0D1117" Padding="20">
+                                <StackPanel>
+                                    <Border Style="{StaticResource ModernCardStyle}" Padding="24">
+                                        <StackPanel>
+                                            <TextBlock Text="📈 Options Trading Analysis" Style="{StaticResource HeaderTextStyle}"/>
+                                            <TextBlock Text="Advanced options strategies and Greeks analysis - Coming Soon!" 
+                                                      Style="{StaticResource BodyTextStyle}" FontSize="16" Margin="0,10,0,20"/>
+                                            
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                
+                                                <StackPanel Grid.Column="0" Margin="0,0,20,0">
+                                                    <TextBlock Text="Features:" Style="{StaticResource SubHeaderTextStyle}"/>
+                                                    <TextBlock Text="• Options chain analysis" Style="{StaticResource BodyTextStyle}"/>
+                                                    <TextBlock Text="• Greeks calculator (Delta, Gamma, Theta, Vega)" Style="{StaticResource BodyTextStyle}"/>
+                                                    <TextBlock Text="• Volatility surface mapping" Style="{StaticResource BodyTextStyle}"/>
+                                                    <TextBlock Text="• Strategy backtesting" Style="{StaticResource BodyTextStyle}"/>
+                                                </StackPanel>
+                                                
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Strategies:" Style="{StaticResource SubHeaderTextStyle}"/>
+                                                    <TextBlock Text="• Covered calls &amp; puts" Style="{StaticResource BodyTextStyle}"/>
+                                                    <TextBlock Text="• Iron condors &amp; butterflies" Style="{StaticResource BodyTextStyle}"/>
+                                                    <TextBlock Text="• Straddles &amp; strangles" Style="{StaticResource BodyTextStyle}"/>
+                                                    <TextBlock Text="• AI-powered strategy suggestions" Style="{StaticResource BodyTextStyle}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        
+                        <!-- Market Watch Tab -->

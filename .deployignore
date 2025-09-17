@@ -1,0 +1,99 @@
+# Deployment Ignore File
+# Files and directories to exclude from the installer package
+
+# Development files
+.git/
+.gitignore
+.claude/
+.env
+.env.local
+*.log
+*.tmp
+
+# Build artifacts
+build/
+release/
+package/
+*/bin/Debug/
+*/obj/
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE files
+.vs/
+.vscode/
+*.suo
+*.user
+*.sln.docstates
+
+# Temporary files
+Thumbs.db
+.DS_Store
+*.swp
+*~
+
+# Test files
+test/
+tests/
+*test.py
+*test.js
+*.test.ts
+
+# Documentation (keep only essential)
+*.md
+!README.md
+
+# Backup files
+*.backup
+*.bak
+agents/
+
+# Large unnecessary files
+screenshots/
+docs/
+examples/
+
+# Development dependencies
+package-lock.json
+yarn.lock
+requirements-dev.txt
+
+# Cache files
+.cache/
+*.cache
+.next/
+.nuxt/
+
+# Log files
+logs/
+*.log
+
+# Database files (if any)
+*.db
+*.sqlite
+*.sqlite3
+
+# Config files with sensitive data
+config.json
+secrets.json
+
+# Compiled files we don't need source for
+*.dll.config
+*.exe.config
+*.pdb
+
+# Temporary agent files that were deleted
+agents/
+ENHANCED_*
+NOVA_AGENT_*
+NIGHT_SHIFT_*
+MainWindow.xaml.cs.backup-current
+Screenshot*.png
+claude_*
+debug_*
+launch_*.bat
+console_launch.bat
+gpu_server/
+novavault/

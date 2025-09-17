@@ -1,0 +1,41 @@
+version: '3.9'
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    working_dir: /app/supernova-web/backend
+    environment:
+      - SUPERNOVA_LOG_LEVEL=INFO
+      - JWT_SECRET=dev-secret-change
+      - STRIPE_SECRET_KEY=sk_test_local
+      - DATABASE_URL=postgresql+psycopg2://postgres:postgres@db:5432/supernova
+      - REDIS_URL=redis://redis:6379/0
+      - DESKTOP_API_KEY=desktop-pro-key
+      - CORS_ALLOW_ORIGINS=*
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=supernova
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:
+

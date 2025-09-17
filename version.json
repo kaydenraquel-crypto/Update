@@ -1,0 +1,37 @@
+{
+  "version": "1.0.0",
+  "build": "20250916.001",
+  "updateUrl": "",
+  "versionCheckUrl": "",
+  "releaseNotes": "NovaSignal Desktop Suite - Fixed launcher issues for proper desktop and webapp launching",
+  "minimumVersion": "1.0.0",
+  "updateSize": "25MB",
+  "releaseDate": "2025-09-16",
+  "features": [
+    "Fixed desktop application launcher - no more terminal flash",
+    "Fixed webapp launcher - launches NovaSignal webapp instead of ChartNova standalone",
+    "Enhanced backend service startup",
+    "Improved Google Drive update mechanism",
+    "Better error messages with actual paths"
+  ],
+  "googleDrive": {
+    "enabled": false,
+    "instructions": [
+      "To enable Google Drive updates:",
+      "1. Create a folder named 'NovaSuite' or 'NovaSignal' in your Google Drive",
+      "2. Upload update.zip and version.json files to that folder",
+      "3. For direct download URLs: Share files with 'Anyone with link can view'",
+      "4. Extract file ID from share link and update updateUrl/versionCheckUrl above",
+      "5. Example: https://drive.google.com/uc?export=download&id=YOUR_FILE_ID",
+      "6. Or simply place files in Google Drive folder and launcher will auto-detect them"
+    ],
+    "supportedFolders": [
+      "G:\\My Drive\\NovaSuite",
+      "G:\\My Drive\\NovaSignal",
+      "G:\\My Drive\\NovaSignal-Desktop",
+      "%USERPROFILE%\\Google Drive\\NovaSuite",
+      "%USERPROFILE%\\Google Drive\\NovaSignal",
+      "%USERPROFILE%\\Google Drive\\NovaSignal-Desktop"
+    ]
+  }
+}

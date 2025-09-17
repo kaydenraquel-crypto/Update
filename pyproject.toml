@@ -1,0 +1,101 @@
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+name = "novasignal-desktop"
+version = "1.0.0"
+description = "SuperNova AI Trading Platform"
+authors = ["NovaSignal Team <contact@novasignal.com>"]
+readme = "README.md"
+license = "MIT"
+
+[tool.poetry.dependencies]
+python = ">=3.10,<3.14"
+
+# Web Framework Stack (Essential)
+fastapi = "*"
+uvicorn = {extras = ["standard"], version = "*"}
+websockets = "*"
+pydantic = "*"
+python-dotenv = "*"
+
+# Data Processing (Core NovaSignal needs)
+numpy = "*"
+pandas = "*"
+requests = "*"
+aiohttp = "*"
+
+# Financial Data
+yfinance = "*"
+
+# AI Integration (Existing)
+anthropic = "*"
+openai = "*"
+
+# FinRobot Integration
+pyautogen = ">=0.2.19"
+finnhub-python = "*"
+backtrader = "*"
+sec-api = "*"
+mplfinance = "*"
+
+# Redis (for existing codebase)
+redis = "*"
+
+# Utilities
+click = "*"
+rich = "*"
+
+[tool.poetry.group.dev.dependencies]
+# Testing
+pytest = "*"
+pytest-asyncio = "*"
+
+# Code Quality
+black = "*"
+isort = "*"
+flake8 = "*"
+
+# Security (already installed)
+safety = "*"
+bandit = "*"
+pre-commit = "*"
+
+[tool.poetry.group.optional.dependencies]
+# Optional ML dependencies (install separately if needed)
+torch = {version = "*", optional = true}
+transformers = {version = "*", optional = true}
+sqlalchemy = {version = "*", optional = true}
+asyncpg = {version = "*", optional = true}
+
+[tool.poetry.extras]
+ml = ["torch", "transformers"]
+database = ["sqlalchemy", "asyncpg"]
+
+[tool.black]
+line-length = 88
+target-version = ["py39", "py310", "py311"]
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  \.git
+  | \.mypy_cache
+  | \.venv
+  | _build
+  | build
+  | dist
+  | JUNK
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 88
+known_first_party = ["supernova", "nova_trader", "backend"]
+skip_glob = ["JUNK/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+addopts = "-v"

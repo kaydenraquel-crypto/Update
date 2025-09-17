@@ -1,0 +1,163 @@
+# NovaSignal Desktop Pre-commit Security Configuration
+# =================================================
+#
+# This file configures pre-commit hooks to run security scans and validations
+# before code is committed to the repository.
+#
+# Installation:
+#   pip install pre-commit
+#   pre-commit install
+#
+# Usage:
+#   pre-commit run --all-files  # Run on all files
+#   pre-commit run              # Run on staged files only
+
+repos:
+  # Security Scanner - Custom implementation
+  - repo: local
+    hooks:
+      - id: novasignal-security-scan
+        name: NovaSignal Security Scanner
+        entry: python security_scanner.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [commit]
+        verbose: true
+
+  # Secret Detection with GitLeaks
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.0
+    hooks:
+      - id: gitleaks
+
+  # Python Security Hooks
+  - repo: local
+    hooks:
+      # Bandit - Python security linter
+      - id: bandit
+        name: Bandit Security Linter
+        entry: bandit
+        language: system
+        args: ['-r', '.', '-f', 'json', '-o', 'bandit-report.json']
+        files: \.py$
+        exclude: ^(tests/|.venv/|venv/)
+
+      # Safety - Check dependencies for known vulnerabilities
+      - id: safety
+        name: Safety - Dependency Vulnerability Check
+        entry: safety
+        language: system
+        args: ['check', '--json', '--output', 'safety-report.json']
+        files: requirements.*\.txt$
+        pass_filenames: false
+
+  # Environment and Configuration Validation
+  - repo: local
+    hooks:
+      # Validate environment files
+      - id: env-validation
+        name: Environment File Validation
+        entry: python
+        language: system
+        args: ['-c', 'from security_manager import validate_and_fix_security; import sys; report = validate_and_fix_security(); sys.exit(1 if report["score"] < 80 else 0)']
+        files: \.env.*$
+        pass_filenames: false
+
+      # Check for hardcoded secrets in specific files
+      - id: secret-check-critical-files
+        name: Critical Files Secret Check
+        entry: python
+        language: system
+        args: ['-c', 'import re, sys; content = open(sys.argv[1]).read(); secrets = re.findall(r"(?i)(password|secret|key|token)\s*[=:]\s*[\"\']((?!your_|replace_|changeme|example)[^\"\']{8,})[\"\']", content); sys.exit(1 if secrets else 0)']
+        files: (config\.py|settings\.py|\.env)$
+
+  # Code Quality and Style (also impacts security)
+  - repo: https://github.com/psf/black
+    rev: 23.9.1
+    hooks:
+      - id: black
+        language_version: python3
+        exclude: ^(migrations/|.venv/)
+
+  - repo: https://github.com/pycqa/flake8
+    rev: 6.1.0
+    hooks:
+      - id: flake8
+        additional_dependencies: [flake8-docstrings]
+        args: ['--max-line-length=100', '--ignore=E203,W503']
+        exclude: ^(migrations/|.venv/)
+
+  # Type checking
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.6.1
+    hooks:
+      - id: mypy
+        additional_dependencies: [types-requests, types-PyYAML]
+        exclude: ^(tests/|migrations/|.venv/)
+
+  # File and Content Validation
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.4.0
+    hooks:
+      # Check for merge conflicts
+      - id: check-merge-conflict
+
+      # Check YAML files
+      - id: check-yaml
+        exclude: \.github/
+
+      # Check JSON files
+      - id: check-json
+
+      # Check for large files (>500KB)
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+
+      # Prevent committing private keys
+      - id: detect-private-key
+
+      # Check for AWS credentials
+      - id: detect-aws-credentials
+
+      # Trim trailing whitespace
+      - id: trailing-whitespace
+        exclude: \.md$
+
+      # Fix end of files
+      - id: end-of-file-fixer
+        exclude: \.md$
+
+  # Documentation Security
+  - repo: local
+    hooks:
+      # Check for sensitive information in documentation
+      - id: docs-security-check
+        name: Documentation Security Check
+        entry: python
+        language: system
+        args: ['-c', 'import re, sys; content = open(sys.argv[1]).read(); sensitive = re.findall(r"(?i)(password|secret|key|token):\s*[a-zA-Z0-9_-]{8,}", content); sys.exit(1 if sensitive else 0)']
+        files: \.(md|rst|txt)$
+
+  # Dockerfile Security (if applicable)
+  - repo: local
+    hooks:
+      - id: dockerfile-security
+        name: Dockerfile Security Check
+        entry: python
+        language: system
+        args: ['-c', 'import sys; content = open(sys.argv[1]).read(); issues = []; [issues.append("No USER directive") for _ in [1] if "USER " not in content]; [issues.append("Uses ADD instead of COPY") for _ in [1] if "ADD " in content and "http" not in content]; [issues.append("Exposes sensitive ports") for _ in [1] if any(port in content for port in ["22", "23", "135", "445"])]; print("\\n".join(issues)) if issues else None; sys.exit(1 if issues else 0)']
+        files: Dockerfile.*$
+
+# Configuration for specific hooks
+ci:
+  autofix_commit_msg: |
+    [pre-commit.ci] auto fixes from pre-commit hooks
+
+    for more information, see https://pre-commit.ci
+  autofix_prs: true
+  autoupdate_branch: ''
+  autoupdate_commit_msg: '[pre-commit.ci] pre-commit autoupdate'
+  autoupdate_schedule: weekly
+  skip: []
+  submodules: false

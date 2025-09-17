@@ -1,0 +1,119 @@
+# Build artifacts
+**/bin/
+**/obj/
+*.user
+*.suo
+*.pdb
+
+# Environment files - NEVER commit API keys
+.env.local
+.env.personal
+*.env.local
+*.env.personal
+secrets.json
+api_keys.json
+credentials.json
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Node modules
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+temp/
+tmp/
+*.tmp
+
+# Backup directories
+BACKUPS/
+NovaSignal-Desktop-BACKUP_*/
+NovaSignal-Desktop-EMERGENCY_*/
+NovaSignal-Desktop_CURRENT_*/
+
+# Build outputs we don't need in git
+*.zip
+*.exe
+*.dll
+
+# Cache directories
+.cache/
+**/.cache/
+
+# Package directories
+package/
+release/
+installer/
+
+# Large files/dependencies
+FinRobot-master/
+data/
+build/
+
+# Test outputs
+coverage/
+.coverage
+.pytest_cache/
+
+# Distribution/packaging
+dist/
+build/
+*.egg-info/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# Poetry
+poetry.lock
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+bin/
+obj/
+
+# Rider
+.idea/
+*.sln.iml
+
+# Windows
+[Dd]esktop.ini
+ehthumbs.db
+Thumbs.db.env

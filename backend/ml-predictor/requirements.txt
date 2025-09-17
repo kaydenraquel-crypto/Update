@@ -1,0 +1,38 @@
+# PyTorch ML Prediction Service Dependencies
+
+# Core ML libraries
+torch>=2.0.0
+torchvision>=0.15.0
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+
+# Time series and financial data
+yfinance>=0.2.0
+ta>=0.10.0
+arch>=5.3.0
+
+# Data processing
+scipy>=1.10.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# API and communication
+fastapi>=0.100.0
+uvicorn[standard]>=0.22.0
+aioredis>=2.0.0
+websockets>=11.0.0
+
+# Configuration and utilities
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+structlog>=22.0.0
+asyncio>=3.4.3
+
+# CUDA support (optional, will fallback to CPU)
+# torch-audio>=2.0.0
+
+# Development tools
+jupyter>=1.0.0
+tensorboard>=2.13.0
+tqdm>=4.65.0

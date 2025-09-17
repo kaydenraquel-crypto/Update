@@ -1,0 +1,512 @@
+openapi: 3.0.3
+info:
+  title: NovaSignal Desktop API
+  description: |
+    NovaSignal Desktop Trading Platform API
+
+    This API provides access to:
+    - SuperNova AI trading recommendations
+    - Real-time market data
+    - Portfolio management
+    - Trading execution
+    - WebSocket streaming data
+
+  version: "1.0.0"
+  contact:
+    name: NovaSignal Development Team
+    email: contact@novasignal.com
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: http://localhost:8001
+    description: SuperNova Bridge service
+
+tags:
+  - name: Health
+    description: Service health and status endpoints
+  - name: Market Data
+    description: Real-time and historical market data
+  - name: SuperNova AI
+    description: AI-powered trading recommendations
+  - name: Portfolio
+    description: Portfolio management and tracking
+  - name: Trading
+    description: Order execution and management
+  - name: WebSocket
+    description: Real-time data streaming
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      description: Check if the service is healthy and responsive
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  timestamp:
+                    type: string
+                    format: date-time
+                  version:
+                    type: string
+                    example: "1.0.0"
+                  components:
+                    type: object
+                    properties:
+                      nova_engine:
+                        type: string
+                        example: "healthy"
+                      supernova_ai:
+                        type: string
+                        example: "healthy"
+
+  /api/market-data/{symbol}:
+    get:
+      tags: [Market Data]
+      summary: Get market data for symbol
+      description: Retrieve current market data for a specific symbol
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "AAPL"
+          description: Stock symbol (e.g., AAPL, GOOGL, MSFT)
+      responses:
+        '200':
+          description: Market data retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketData'
+        '404':
+          description: Symbol not found
+        '500':
+          description: Internal server error
+
+  /api/analyze:
+    post:
+      tags: [SuperNova AI]
+      summary: Get AI trading recommendation
+      description: Analyze a trading query using SuperNova AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisRequest'
+      responses:
+        '200':
+          description: Analysis completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingRecommendation'
+        '400':
+          description: Invalid request
+        '500':
+          description: Analysis failed
+
+  /api/portfolio:
+    get:
+      tags: [Portfolio]
+      summary: Get portfolio summary
+      description: Retrieve current portfolio information
+      responses:
+        '200':
+          description: Portfolio data retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Portfolio'
+
+  /api/portfolio/positions:
+    get:
+      tags: [Portfolio]
+      summary: Get portfolio positions
+      description: Retrieve all current positions
+      responses:
+        '200':
+          description: Positions retrieved
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Position'
+
+  /api/orders:
+    post:
+      tags: [Trading]
+      summary: Submit trading order
+      description: Submit a new trading order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderRequest'
+      responses:
+        '201':
+          description: Order submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Invalid order request
+        '403':
+          description: Insufficient permissions
+
+    get:
+      tags: [Trading]
+      summary: Get order history
+      description: Retrieve order history
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, filled, cancelled, rejected]
+          description: Filter by order status
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+          description: Maximum number of orders to return
+      responses:
+        '200':
+          description: Order history retrieved
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+
+  /ws:
+    get:
+      tags: [WebSocket]
+      summary: WebSocket connection
+      description: |
+        WebSocket endpoint for real-time data streaming.
+
+        **Connection**: `ws://localhost:8000/ws`
+
+        **Message Types**:
+        - `ping`: Heartbeat message
+        - `subscribe`: Subscribe to data feeds
+        - `unsubscribe`: Unsubscribe from data feeds
+        - `market_data`: Real-time market data updates
+        - `portfolio_update`: Portfolio change notifications
+        - `order_update`: Order status updates
+
+        **Example Messages**:
+        ```json
+        // Subscribe to market data
+        {"type": "subscribe", "channel": "market_data", "symbols": ["AAPL", "GOOGL"]}
+
+        // Market data update
+        {"type": "market_data", "symbol": "AAPL", "price": 150.25, "timestamp": "2025-09-15T10:00:00Z"}
+        ```
+      responses:
+        '101':
+          description: WebSocket connection established
+        '400':
+          description: Invalid WebSocket request
+
+components:
+  schemas:
+    MarketData:
+      type: object
+      properties:
+        symbol:
+          type: string
+          example: "AAPL"
+        price:
+          type: number
+          format: float
+          example: 150.25
+        change:
+          type: number
+          format: float
+          example: 2.50
+        change_percent:
+          type: number
+          format: float
+          example: 1.69
+        volume:
+          type: integer
+          example: 1000000
+        high:
+          type: number
+          format: float
+          example: 152.00
+        low:
+          type: number
+          format: float
+          example: 148.50
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-09-15T10:00:00Z"
+
+    AnalysisRequest:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          example: "Should I buy AAPL?"
+          description: Trading question or analysis request
+        portfolio_value:
+          type: number
+          format: float
+          default: 10000
+          example: 10000
+          description: Current portfolio value in USD
+        user_id:
+          type: string
+          example: "user123"
+          description: Optional user identifier
+
+    TradingRecommendation:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [BUY, SELL, HOLD]
+          example: "BUY"
+        confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          example: 0.85
+        symbol:
+          type: string
+          example: "AAPL"
+        asset_class:
+          type: string
+          example: "stocks"
+        entry_price:
+          type: number
+          format: float
+          example: 150.0
+        target_price:
+          type: number
+          format: float
+          example: 165.0
+        stop_loss:
+          type: number
+          format: float
+          example: 140.0
+        position_size_percent:
+          type: number
+          format: float
+          example: 5.0
+        probability_of_success:
+          type: number
+          format: float
+          example: 0.7
+        expected_return:
+          type: number
+          format: float
+          example: 10.0
+        max_drawdown_risk:
+          type: number
+          format: float
+          example: 15.0
+        holding_period:
+          type: string
+          example: "3-6 months"
+        rationale:
+          type: string
+          example: "Strong quarterly earnings and positive market sentiment"
+        key_factors:
+          type: array
+          items:
+            type: string
+          example: ["Strong earnings", "Market momentum", "Technical indicators"]
+        risk_warnings:
+          type: array
+          items:
+            type: string
+          example: ["Market volatility", "Sector rotation risk"]
+        market_context:
+          type: string
+          example: "Bull market with strong tech sector performance"
+        timestamp:
+          type: string
+          format: date-time
+        analysis_duration_ms:
+          type: integer
+          example: 1500
+        source:
+          type: string
+          example: "supernova_enhanced"
+
+    Portfolio:
+      type: object
+      properties:
+        total_value:
+          type: number
+          format: float
+          example: 10000.0
+        cash:
+          type: number
+          format: float
+          example: 5000.0
+        invested:
+          type: number
+          format: float
+          example: 5000.0
+        day_change:
+          type: number
+          format: float
+          example: 250.0
+        day_change_percent:
+          type: number
+          format: float
+          example: 2.5
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+
+    Position:
+      type: object
+      properties:
+        symbol:
+          type: string
+          example: "AAPL"
+        shares:
+          type: number
+          format: float
+          example: 10.0
+        avg_cost:
+          type: number
+          format: float
+          example: 145.0
+        current_price:
+          type: number
+          format: float
+          example: 150.0
+        market_value:
+          type: number
+          format: float
+          example: 1500.0
+        unrealized_pnl:
+          type: number
+          format: float
+          example: 50.0
+        unrealized_pnl_percent:
+          type: number
+          format: float
+          example: 3.45
+
+    OrderRequest:
+      type: object
+      required:
+        - symbol
+        - side
+        - quantity
+        - order_type
+      properties:
+        symbol:
+          type: string
+          example: "AAPL"
+        side:
+          type: string
+          enum: [BUY, SELL]
+          example: "BUY"
+        quantity:
+          type: number
+          format: float
+          example: 10.0
+        order_type:
+          type: string
+          enum: [MARKET, LIMIT, STOP, STOP_LIMIT]
+          example: "LIMIT"
+        price:
+          type: number
+          format: float
+          example: 150.0
+          description: Required for LIMIT and STOP_LIMIT orders
+        stop_price:
+          type: number
+          format: float
+          example: 140.0
+          description: Required for STOP and STOP_LIMIT orders
+        time_in_force:
+          type: string
+          enum: [DAY, GTC, IOC, FOK]
+          default: "DAY"
+          example: "GTC"
+
+    Order:
+      type: object
+      properties:
+        order_id:
+          type: string
+          example: "ord_123456"
+        symbol:
+          type: string
+          example: "AAPL"
+        side:
+          type: string
+          enum: [BUY, SELL]
+          example: "BUY"
+        quantity:
+          type: number
+          format: float
+          example: 10.0
+        filled_quantity:
+          type: number
+          format: float
+          example: 0.0
+        order_type:
+          type: string
+          enum: [MARKET, LIMIT, STOP, STOP_LIMIT]
+          example: "LIMIT"
+        price:
+          type: number
+          format: float
+          example: 150.0
+        status:
+          type: string
+          enum: [pending, filled, partially_filled, cancelled, rejected]
+          example: "pending"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for authentication (if required)
+
+security:
+  - ApiKeyAuth: []
+  - {} # Allow unauthenticated access for public endpoints

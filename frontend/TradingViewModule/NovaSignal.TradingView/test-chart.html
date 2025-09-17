@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='UTF-8'>
+    <title>TradingView Test</title>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 0; 
+            background: #21262D; 
+            color: white; 
+            font-family: Arial;
+        }
+        #status {
+            padding: 10px;
+            background: rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+    <div id="status">Loading...</div>
+    
+    <script>
+        function log(msg) {
+            document.getElementById('status').innerHTML += '<br>' + msg;
+            console.log(msg);
+        }
+        
+        log('Page loaded');
+        
+        // Test if we can load the library
+        var script = document.createElement('script');
+        script.src = 'https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js';
+        script.onload = function() {
+            log('Library loaded!');
+            log('LightweightCharts available: ' + (typeof LightweightCharts !== 'undefined'));
+        };
+        script.onerror = function() {
+            log('Failed to load library');
+        };
+        document.head.appendChild(script);
+    </script>
+</body>
+</html>

@@ -1,0 +1,799 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NovaSignalDesktop.Models.Trading;
+
+namespace NovaSignalDesktop.Services.Trading;
+
+/// <summary>
+/// Professional order management system with advanced order types
+/// </summary>
+public class OrderManagementService : INotifyPropertyChanged
+{
+    private readonly ConcurrentDictionary<string, AdvancedOrder> _orders = new();
+    private readonly ConcurrentDictionary<string, Level2Data> _level2Data = new();
+    private readonly Timer _executionTimer;
+    private readonly Timer _marketDataTimer;
+    private readonly IRealTimeDataService _dataService;
+    private readonly IRiskManagementService _riskService;
+    private readonly IExecutionEngine _executionEngine;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event Action<AdvancedOrder>? OrderUpdated;
+    public event Action<OrderFill>? OrderFilled;
+    public event Action<string, string>? OrderAlert; // OrderId, Message
+    public event Action<Level2Data>? Level2Updated;
+
+    private bool _isRunning;
+    public bool IsRunning
+    {
+        get => _isRunning;
+        private set
+        {
+            _isRunning = value;
+            OnPropertyChanged(nameof(IsRunning));
+        }
+    }
+
+    public IReadOnlyDictionary<string, AdvancedOrder> Orders => _orders;
+    public IReadOnlyDictionary<string, Level2Data> Level2Data => _level2Data;
+    public OrderStatistics Statistics { get; private set; } = new();
+
+    public OrderManagementService(
+        IRealTimeDataService dataService,
+        IRiskManagementService riskService,
+        IExecutionEngine executionEngine)
+    {
+        _dataService = dataService;
+        _riskService = riskService;
+        _executionEngine = executionEngine;
+
+        // Execute orders every 100ms
+        _executionTimer = new Timer(ProcessOrders, null, Timeout.Infinite, Timeout.Infinite);
+
+        // Update market data every 500ms
+        _marketDataTimer = new Timer(UpdateMarketData, null, Timeout.Infinite, Timeout.Infinite);
+    }
+
+    /// <summary>
+    /// Start order management system
+    /// </summary>
+    public async Task StartAsync()
+    {
+        if (IsRunning) return;
+
+        await InitializeAsync();
+
+        _executionTimer.Change(TimeSpan.Zero, TimeSpan.FromMilliseconds(100));
+        _marketDataTimer.Change(TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
+
+        IsRunning = true;
+    }
+
+    /// <summary>
+    /// Stop order management system
+    /// </summary>
+    public Task StopAsync()
+    {
+        _executionTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        _marketDataTimer.Change(Timeout.Infinite, Timeout.Infinite);
+
+        // Cancel all pending orders
+        var pendingOrders = _orders.Values.Where(o => o.CanCancel()).ToList();
+        foreach (var order in pendingOrders)
+        {
+            order.Status = OrderStatus.Cancelled;
+            order.CancelledTime = DateTime.Now;
+            order.StatusMessage = "System shutdown";
+        }
+
+        IsRunning = false;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Submit new order
+    /// </summary>
+    public async Task<AdvancedOrder> SubmitOrderAsync(AdvancedOrder order)
+    {
+        // Validate order
+        var validationResult = await ValidateOrderAsync(order);
+        if (!validationResult.IsValid)
+        {
+            order.Status = OrderStatus.Rejected;
+            order.StatusMessage = validationResult.ErrorMessage;
+            OrderAlert?.Invoke(order.OrderId, $"Order rejected: {validationResult.ErrorMessage}");
+            return order;
+        }
+
+        // Risk check
+        if (!await _riskService.CheckOrderRisk(order))
+        {
+            order.Status = OrderStatus.Rejected;
+            order.StatusMessage = "Risk limits exceeded";
+            OrderAlert?.Invoke(order.OrderId, "Order rejected: Risk limits exceeded");
+            return order;
+        }
+
+        // Set order properties
+        order.Status = OrderStatus.Submitted;
+        order.SubmittedTime = DateTime.Now;
+        order.LastUpdated = DateTime.Now;
+
+        // Get current market data
+        var quote = await _dataService.GetQuoteAsync(order.Symbol);
+        if (quote != null)
+        {
+            order.MarketPrice = quote.LastPrice;
+            order.Bid = quote.Bid;
+            order.Ask = quote.Ask;
+        }
+
+        // Handle special order types
+        await ProcessSpecialOrderTypes(order);
+
+        _orders[order.OrderId] = order;
+        OrderUpdated?.Invoke(order);
+
+        OrderAlert?.Invoke(order.OrderId, $"Order submitted: {order.Side} {order.Quantity} {order.Symbol}");
+        return order;
+    }
+
+    /// <summary>
+    /// Cancel existing order
+    /// </summary>
+    public async Task<bool> CancelOrderAsync(string orderId)
+    {
+        if (!_orders.TryGetValue(orderId, out var order))
+            return false;
+
+        if (!order.CanCancel())
+        {
+            OrderAlert?.Invoke(orderId, "Order cannot be cancelled in current state");
+            return false;
+        }
+
+        order.Status = OrderStatus.PendingCancel;
+        order.StatusMessage = "Cancel requested";
+        order.LastUpdated = DateTime.Now;
+
+        // Simulate cancel processing
+        await Task.Delay(50);
+
+        order.Status = OrderStatus.Cancelled;
+        order.CancelledTime = DateTime.Now;
+        order.StatusMessage = "Cancelled by user";
+
+        OrderUpdated?.Invoke(order);
+        OrderAlert?.Invoke(orderId, "Order cancelled");
+
+        return true;
+    }
+
+    /// <summary>
+    /// Modify existing order
+    /// </summary>
+    public async Task<bool> ModifyOrderAsync(string orderId, double? newQuantity = null, double? newPrice = null)
+    {
+        if (!_orders.TryGetValue(orderId, out var order))
+            return false;
+
+        if (!order.CanModify())
+        {
+            OrderAlert?.Invoke(orderId, "Order cannot be modified in current state");
+            return false;
+        }
+
+        var originalOrder = CloneOrder(order);
+
+        // Update order properties
+        if (newQuantity.HasValue && newQuantity.Value > 0)
+            order.Quantity = newQuantity.Value;
+
+        if (newPrice.HasValue && newPrice.Value > 0)
+        {
+            if (order.Type == OrderType.Limit || order.Type == OrderType.StopLimit)
+                order.LimitPrice = newPrice;
+            else if (order.Type == OrderType.Stop)
+                order.StopPrice = newPrice;
+        }
+
+        // Validate modified order
+        var validationResult = await ValidateOrderAsync(order);
+        if (!validationResult.IsValid)
+        {
+            // Restore original order
+            RestoreOrder(order, originalOrder);
+            OrderAlert?.Invoke(orderId, $"Modification rejected: {validationResult.ErrorMessage}");
+            return false;
+        }
+
+        order.Status = OrderStatus.PendingReplace;
+        order.LastUpdated = DateTime.Now;
+        order.StatusMessage = "Modification pending";
+
+        // Simulate modification processing
+        await Task.Delay(50);
+
+        order.Status = OrderStatus.Submitted;
+        order.StatusMessage = "Modified";
+
+        OrderUpdated?.Invoke(order);
+        OrderAlert?.Invoke(orderId, "Order modified");
+
+        return true;
+    }
+
+    /// <summary>
+    /// Get order book data for symbol
+    /// </summary>
+    public Level2Data? GetLevel2Data(string symbol)
+    {
+        return _level2Data.TryGetValue(symbol, out var data) ? data : null;
+    }
+
+    /// <summary>
+    /// Get order history for account
+    /// </summary>
+    public List<AdvancedOrder> GetOrderHistory(string accountId, DateTime? fromDate = null, DateTime? toDate = null)
+    {
+        var query = _orders.Values.Where(o => o.AccountId == accountId);
+
+        if (fromDate.HasValue)
+            query = query.Where(o => o.CreatedTime >= fromDate.Value);
+
+        if (toDate.HasValue)
+            query = query.Where(o => o.CreatedTime <= toDate.Value);
+
+        return query.OrderByDescending(o => o.CreatedTime).ToList();
+    }
+
+    /// <summary>
+    /// Get active orders for account
+    /// </summary>
+    public List<AdvancedOrder> GetActiveOrders(string accountId)
+    {
+        return _orders.Values
+            .Where(o => o.AccountId == accountId &&
+                       (o.Status == OrderStatus.Submitted ||
+                        o.Status == OrderStatus.PartiallyFilled))
+            .OrderBy(o => o.CreatedTime)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Initialize order management system
+    /// </summary>
+    private async Task InitializeAsync()
+    {
+        // Initialize demo level 2 data
+        var symbols = new[] { "AAPL", "MSFT", "GOOGL", "TSLA", "SPY" };
+        foreach (var symbol in symbols)
+        {
+            await InitializeLevel2Data(symbol);
+        }
+
+        Statistics = new OrderStatistics
+        {
+            LastUpdated = DateTime.Now
+        };
+    }
+
+    /// <summary>
+    /// Process pending orders
+    /// </summary>
+    private async void ProcessOrders(object? state)
+    {
+        try
+        {
+            var activeOrders = _orders.Values
+                .Where(o => o.Status == OrderStatus.Submitted || o.Status == OrderStatus.PartiallyFilled)
+                .ToList();
+
+            var tasks = activeOrders.Select(ProcessOrder);
+            await Task.WhenAll(tasks);
+
+            UpdateStatistics();
+        }
+        catch (Exception ex)
+        {
+            OrderAlert?.Invoke("SYSTEM", $"Order processing error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Process individual order for execution
+    /// </summary>
+    private async Task ProcessOrder(AdvancedOrder order)
+    {
+        try
+        {
+            // Update market data
+            var quote = await _dataService.GetQuoteAsync(order.Symbol);
+            if (quote != null)
+            {
+                order.MarketPrice = quote.LastPrice;
+                order.Bid = quote.Bid;
+                order.Ask = quote.Ask;
+            }
+
+            // Check if order can be executed
+            if (CanExecuteOrder(order))
+            {
+                await ExecuteOrder(order);
+            }
+
+            // Check for order expiration
+            CheckOrderExpiration(order);
+        }
+        catch (Exception ex)
+        {
+            order.Status = OrderStatus.Rejected;
+            order.StatusMessage = $"Processing error: {ex.Message}";
+            OrderUpdated?.Invoke(order);
+        }
+    }
+
+    /// <summary>
+    /// Check if order can be executed based on current market conditions
+    /// </summary>
+    private bool CanExecuteOrder(AdvancedOrder order)
+    {
+        return order.Type switch
+        {
+            OrderType.Market => true,
+            OrderType.Limit => order.Side == OrderSide.Buy ? order.Ask <= order.LimitPrice : order.Bid >= order.LimitPrice,
+            OrderType.Stop => order.Side == OrderSide.Buy ? order.MarketPrice >= order.StopPrice : order.MarketPrice <= order.StopPrice,
+            OrderType.StopLimit => order.Side == OrderSide.Buy ? order.MarketPrice >= order.StopPrice : order.MarketPrice <= order.StopPrice,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    /// Execute order at current market conditions
+    /// </summary>
+    private async Task ExecuteOrder(AdvancedOrder order)
+    {
+        var executionPrice = DetermineExecutionPrice(order);
+        var executionQuantity = DetermineExecutionQuantity(order);
+
+        if (executionQuantity <= 0) return;
+
+        // Create fill
+        var fill = new OrderFill
+        {
+            OrderId = order.OrderId,
+            FillTime = DateTime.Now,
+            Quantity = executionQuantity,
+            Price = executionPrice,
+            Commission = CalculateCommission(order, executionQuantity, executionPrice),
+            ExecutionVenue = "DEMO_EXCHANGE",
+            LiquidityType = order.Type == OrderType.Market ? "Taker" : "Maker"
+        };
+
+        order.Fills.Add(fill);
+        order.FilledQuantity += executionQuantity;
+        order.AvgFillPrice = CalculateAverageFillPrice(order);
+        order.CommissionPaid += fill.Commission;
+        order.LastUpdated = DateTime.Now;
+
+        // Update order status
+        if (order.FilledQuantity >= order.Quantity)
+        {
+            order.Status = OrderStatus.Filled;
+            order.FilledTime = DateTime.Now;
+            order.StatusMessage = "Filled";
+        }
+        else
+        {
+            order.Status = OrderStatus.PartiallyFilled;
+            order.StatusMessage = $"Partially filled: {order.FillPercentage:F1}%";
+        }
+
+        OrderUpdated?.Invoke(order);
+        OrderFilled?.Invoke(fill);
+
+        OrderAlert?.Invoke(order.OrderId,
+            $"Fill: {fill.Quantity} @ ${fill.Price:F2} ({order.FillPercentage:F1}% complete)");
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Determine execution price based on order type and market conditions
+    /// </summary>
+    private double DetermineExecutionPrice(AdvancedOrder order)
+    {
+        return order.Type switch
+        {
+            OrderType.Market => order.Side == OrderSide.Buy ? order.Ask : order.Bid,
+            OrderType.Limit => order.LimitPrice ?? order.MarketPrice,
+            OrderType.Stop or OrderType.StopLimit => order.MarketPrice,
+            _ => order.MarketPrice
+        };
+    }
+
+    /// <summary>
+    /// Determine execution quantity (may be partial for large orders)
+    /// </summary>
+    private double DetermineExecutionQuantity(AdvancedOrder order)
+    {
+        var remainingQuantity = order.RemainingQuantity;
+
+        // For demo, execute full quantity for market orders, partial for others
+        return order.Type switch
+        {
+            OrderType.Market => remainingQuantity,
+            _ => Math.Min(remainingQuantity, remainingQuantity * 0.1) // 10% execution per cycle
+        };
+    }
+
+    /// <summary>
+    /// Calculate commission for trade
+    /// </summary>
+    private double CalculateCommission(AdvancedOrder order, double quantity, double price)
+    {
+        // Demo commission structure
+        var dollarValue = quantity * price;
+        return Math.Max(1.0, dollarValue * 0.0001); // $1 min or 1 basis point
+    }
+
+    /// <summary>
+    /// Calculate average fill price
+    /// </summary>
+    private double CalculateAverageFillPrice(AdvancedOrder order)
+    {
+        if (!order.Fills.Any()) return 0;
+
+        var totalValue = order.Fills.Sum(f => f.Quantity * f.Price);
+        var totalQuantity = order.Fills.Sum(f => f.Quantity);
+
+        return totalQuantity > 0 ? totalValue / totalQuantity : 0;
+    }
+
+    /// <summary>
+    /// Check for order expiration
+    /// </summary>
+    private void CheckOrderExpiration(AdvancedOrder order)
+    {
+        var shouldExpire = order.TimeInForce switch
+        {
+            TimeInForce.Day => DateTime.Now.Date > order.CreatedTime.Date,
+            TimeInForce.GTD => order.ExpiredTime.HasValue && DateTime.Now >= order.ExpiredTime,
+            _ => false
+        };
+
+        if (shouldExpire && order.CanCancel())
+        {
+            order.Status = OrderStatus.Expired;
+            order.ExpiredTime = DateTime.Now;
+            order.StatusMessage = "Expired";
+            OrderUpdated?.Invoke(order);
+        }
+    }
+
+    /// <summary>
+    /// Validate order before submission
+    /// </summary>
+    private async Task<OrderValidationResult> ValidateOrderAsync(AdvancedOrder order)
+    {
+        // Basic validation
+        if (string.IsNullOrEmpty(order.Symbol))
+            return new OrderValidationResult(false, "Symbol is required");
+
+        if (order.Quantity <= 0)
+            return new OrderValidationResult(false, "Quantity must be positive");
+
+        if (order.Type == OrderType.Limit && (!order.LimitPrice.HasValue || order.LimitPrice <= 0))
+            return new OrderValidationResult(false, "Limit price is required for limit orders");
+
+        if (order.Type == OrderType.Stop && (!order.StopPrice.HasValue || order.StopPrice <= 0))
+            return new OrderValidationResult(false, "Stop price is required for stop orders");
+
+        // Market hours validation
+        if (!IsMarketOpen() && order.Type == OrderType.Market)
+            return new OrderValidationResult(false, "Market orders not allowed outside market hours");
+
+        await Task.CompletedTask;
+        return new OrderValidationResult(true, string.Empty);
+    }
+
+    /// <summary>
+    /// Process special order types (bracket, OCO, etc.)
+    /// </summary>
+    private async Task ProcessSpecialOrderTypes(AdvancedOrder order)
+    {
+        // Handle bracket orders
+        if (order.TakeProfitPrice.HasValue || order.StopLossPrice.HasValue)
+        {
+            await CreateBracketOrders(order);
+        }
+
+        // Handle trailing stops
+        if (order.Type == OrderType.TrailingStop)
+        {
+            await InitializeTrailingStop(order);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Create bracket order children
+    /// </summary>
+    private async Task CreateBracketOrders(AdvancedOrder parentOrder)
+    {
+        if (parentOrder.TakeProfitPrice.HasValue)
+        {
+            var takeProfitOrder = new AdvancedOrder
+            {
+                Symbol = parentOrder.Symbol,
+                AccountId = parentOrder.AccountId,
+                Side = parentOrder.Side == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy,
+                Type = OrderType.Limit,
+                Quantity = parentOrder.Quantity,
+                LimitPrice = parentOrder.TakeProfitPrice,
+                TimeInForce = TimeInForce.GTC,
+                ParentOrderId = parentOrder.OrderId,
+                Status = OrderStatus.Pending
+            };
+
+            parentOrder.ChildOrderIds.Add(takeProfitOrder.OrderId);
+            _orders[takeProfitOrder.OrderId] = takeProfitOrder;
+        }
+
+        if (parentOrder.StopLossPrice.HasValue)
+        {
+            var stopLossOrder = new AdvancedOrder
+            {
+                Symbol = parentOrder.Symbol,
+                AccountId = parentOrder.AccountId,
+                Side = parentOrder.Side == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy,
+                Type = OrderType.Stop,
+                Quantity = parentOrder.Quantity,
+                StopPrice = parentOrder.StopLossPrice,
+                TimeInForce = TimeInForce.GTC,
+                ParentOrderId = parentOrder.OrderId,
+                Status = OrderStatus.Pending
+            };
+
+            parentOrder.ChildOrderIds.Add(stopLossOrder.OrderId);
+            _orders[stopLossOrder.OrderId] = stopLossOrder;
+        }
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Initialize trailing stop logic
+    /// </summary>
+    private async Task InitializeTrailingStop(AdvancedOrder order)
+    {
+        // Set initial trailing parameters
+        if (order.TrailAmount.HasValue)
+        {
+            order.StopPrice = order.Side == OrderSide.Buy ?
+                order.MarketPrice + order.TrailAmount :
+                order.MarketPrice - order.TrailAmount;
+        }
+        else if (order.TrailPercent.HasValue)
+        {
+            var trailAmount = order.MarketPrice * (order.TrailPercent.Value / 100);
+            order.StopPrice = order.Side == OrderSide.Buy ?
+                order.MarketPrice + trailAmount :
+                order.MarketPrice - trailAmount;
+        }
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Update market data for order book
+    /// </summary>
+    private async void UpdateMarketData(object? state)
+    {
+        try
+        {
+            foreach (var symbol in _level2Data.Keys.ToList())
+            {
+                await UpdateLevel2Data(symbol);
+            }
+        }
+        catch (Exception ex)
+        {
+            OrderAlert?.Invoke("SYSTEM", $"Market data update error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Initialize Level 2 data for symbol
+    /// </summary>
+    private async Task InitializeLevel2Data(string symbol)
+    {
+        var random = new Random();
+        var basePrice = symbol switch
+        {
+            "AAPL" => 180.0,
+            "MSFT" => 350.0,
+            "GOOGL" => 140.0,
+            "TSLA" => 250.0,
+            "SPY" => 430.0,
+            _ => 100.0
+        };
+
+        var level2Data = new Level2Data
+        {
+            Symbol = symbol,
+            Timestamp = DateTime.Now
+        };
+
+        // Generate bid/ask levels
+        for (int i = 0; i < 10; i++)
+        {
+            var bidPrice = basePrice - (i + 1) * 0.01;
+            var askPrice = basePrice + (i + 1) * 0.01;
+
+            level2Data.Bids.Add(new OrderBookLevel
+            {
+                Price = bidPrice,
+                Size = random.Next(100, 1000),
+                OrderCount = random.Next(1, 10),
+                Timestamp = DateTime.Now
+            });
+
+            level2Data.Asks.Add(new OrderBookLevel
+            {
+                Price = askPrice,
+                Size = random.Next(100, 1000),
+                OrderCount = random.Next(1, 10),
+                Timestamp = DateTime.Now
+            });
+        }
+
+        _level2Data[symbol] = level2Data;
+        Level2Updated?.Invoke(level2Data);
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Update Level 2 data with simulated changes
+    /// </summary>
+    private async Task UpdateLevel2Data(string symbol)
+    {
+        if (!_level2Data.TryGetValue(symbol, out var data)) return;
+
+        var random = new Random();
+
+        // Simulate book changes
+        foreach (var level in data.Bids.Concat(data.Asks))
+        {
+            level.Size += random.Next(-50, 51);
+            if (level.Size < 0) level.Size = random.Next(50, 200);
+            level.Timestamp = DateTime.Now;
+        }
+
+        data.Timestamp = DateTime.Now;
+        Level2Updated?.Invoke(data);
+
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Update order statistics
+    /// </summary>
+    private void UpdateStatistics()
+    {
+        var stats = new OrderStatistics
+        {
+            TotalOrders = _orders.Count,
+            FilledOrders = _orders.Values.Count(o => o.Status == OrderStatus.Filled),
+            CancelledOrders = _orders.Values.Count(o => o.Status == OrderStatus.Cancelled),
+            RejectedOrders = _orders.Values.Count(o => o.Status == OrderStatus.Rejected),
+            TotalCommissions = _orders.Values.Sum(o => o.CommissionPaid),
+            LastUpdated = DateTime.Now
+        };
+
+        // Calculate average fill time for filled orders
+        var filledOrders = _orders.Values.Where(o => o.FilledTime.HasValue).ToList();
+        if (filledOrders.Any())
+        {
+            var avgFillTime = filledOrders.Average(o =>
+                (o.FilledTime!.Value - o.SubmittedTime!.Value).TotalMilliseconds);
+            stats.AvgFillTime = avgFillTime;
+        }
+
+        // Group orders by type and symbol
+        stats.OrdersByType = _orders.Values.GroupBy(o => o.Type)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        stats.OrdersBySymbol = _orders.Values.GroupBy(o => o.Symbol)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        Statistics = stats;
+    }
+
+    /// <summary>
+    /// Check if market is currently open
+    /// </summary>
+    private bool IsMarketOpen()
+    {
+        var now = DateTime.Now;
+        var marketOpen = new TimeSpan(9, 30, 0);
+        var marketClose = new TimeSpan(16, 0, 0);
+
+        return now.DayOfWeek >= DayOfWeek.Monday &&
+               now.DayOfWeek <= DayOfWeek.Friday &&
+               now.TimeOfDay >= marketOpen &&
+               now.TimeOfDay <= marketClose;
+    }
+
+    /// <summary>
+    /// Clone order for modification rollback
+    /// </summary>
+    private AdvancedOrder CloneOrder(AdvancedOrder order)
+    {
+        // Simplified cloning - in production would use proper deep copy
+        return new AdvancedOrder
+        {
+            OrderId = order.OrderId,
+            Symbol = order.Symbol,
+            Side = order.Side,
+            Type = order.Type,
+            Quantity = order.Quantity,
+            LimitPrice = order.LimitPrice,
+            StopPrice = order.StopPrice,
+            TimeInForce = order.TimeInForce
+        };
+    }
+
+    /// <summary>
+    /// Restore order from backup
+    /// </summary>
+    private void RestoreOrder(AdvancedOrder order, AdvancedOrder backup)
+    {
+        order.Quantity = backup.Quantity;
+        order.LimitPrice = backup.LimitPrice;
+        order.StopPrice = backup.StopPrice;
+    }
+
+    protected virtual void OnPropertyChanged(string propertyName)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    public void Dispose()
+    {
+        _executionTimer?.Dispose();
+        _marketDataTimer?.Dispose();
+    }
+}
+
+/// <summary>
+/// Order validation result
+/// </summary>
+public class OrderValidationResult
+{
+    public bool IsValid { get; }
+    public string ErrorMessage { get; }
+
+    public OrderValidationResult(bool isValid, string errorMessage)
+    {
+        IsValid = isValid;
+        ErrorMessage = errorMessage;
+    }
+}
+
+/// <summary>
+/// Interface for order execution engine
+/// </summary>
+public interface IExecutionEngine
+{
+    Task<bool> ExecuteOrderAsync(AdvancedOrder order);
+    Task<double> GetExecutionPriceAsync(AdvancedOrder order);
+    event Action<string, string> ExecutionAlert;
+}

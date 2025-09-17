@@ -1,0 +1,17 @@
+{
+  "timestamp": "2025-09-15T20:38:38.505017",
+  "results": [
+    {
+      "task": "phrasebank_sentiment",
+      "status": "skipped",
+      "reason": "dataset_unavailable: Dataset scripts are no longer supported, but found financial_phrasebank.py",
+      "elapsed_sec": 0.0
+    },
+    {
+      "task": "fiqa_qa",
+      "status": "skipped",
+      "reason": "dataset_unavailable: FiQA dataset not found",
+      "elapsed_sec": 0.0
+    }
+  ]
+}

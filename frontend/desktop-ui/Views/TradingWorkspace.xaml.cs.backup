@@ -1,0 +1,499 @@
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using NovaSignalDesktop.Models.Trading;
+using NovaSignalDesktop.Services.Trading;
+
+namespace NovaSignalDesktop.Views;
+
+/// <summary>
+/// Professional trading workspace with multi-panel layout
+/// </summary>
+public partial class TradingWorkspace : UserControl, INotifyPropertyChanged
+{
+    private readonly AdvancedPortfolioService _portfolioService;
+    private readonly OrderManagementService _orderService;
+    private readonly RiskManagementService _riskService;
+    private readonly MarketScannerService _scannerService;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    // Observable collections for UI binding
+    public ObservableCollection<AdvancedPosition> Positions { get; } = new();
+    public ObservableCollection<AdvancedOrder> ActiveOrders { get; } = new();
+    public ObservableCollection<string> Accounts { get; } = new();
+    public ObservableCollection<string> Layouts { get; } = new();
+
+    private string _selectedAccount = "MAIN_001";
+    public string SelectedAccount
+    {
+        get => _selectedAccount;
+        set
+        {
+            _selectedAccount = value;
+            OnPropertyChanged(nameof(SelectedAccount));
+            LoadPortfolioData();
+        }
+    }
+
+    private string _selectedSymbol = "AAPL";
+    public string SelectedSymbol
+    {
+        get => _selectedSymbol;
+        set
+        {
+            _selectedSymbol = value;
+            OnPropertyChanged(nameof(SelectedSymbol));
+            LoadSymbolData();
+        }
+    }
+
+    public TradingWorkspace()
+    {
+        InitializeComponent();
+        DataContext = this;
+
+        // Initialize services (in production, these would be injected)
+        var demoDataService = new DemoRealTimeDataService();
+        _riskService = new RiskManagementService(demoDataService);
+        _portfolioService = new AdvancedPortfolioService(demoDataService, _riskService);
+        _orderService = new OrderManagementService(demoDataService, _riskService, new DemoExecutionEngine());
+        _scannerService = new MarketScannerService(demoDataService);
+
+        InitializeWorkspace();
+    }
+
+    /// <summary>
+    /// Initialize the trading workspace
+    /// </summary>
+    private async void InitializeWorkspace()
+    {
+        try
+        {
+            // Initialize layouts
+            Layouts.Add("Default");
+            Layouts.Add("Chart Focus");
+            Layouts.Add("Trading Focus");
+            Layouts.Add("Analytics Focus");
+            LayoutComboBox.SelectedIndex = 0;
+
+            // Initialize accounts
+            Accounts.Add("MAIN_001");
+            Accounts.Add("IRA_001");
+            AccountComboBox.SelectedIndex = 0;
+
+            // Start services
+            await _portfolioService.StartAsync();
+            await _orderService.StartAsync();
+            await _riskService.StartAsync();
+            await _scannerService.StartAsync();
+
+            // Subscribe to service events
+            _portfolioService.PortfolioUpdated += OnPortfolioUpdated;
+            _orderService.OrderUpdated += OnOrderUpdated;
+
+            // Load initial data
+            LoadPortfolioData();
+            LoadActiveOrders();
+
+            // Initialize child controls
+            InitializeChildControls();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error initializing trading workspace: {ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Initialize child control panels
+    /// </summary>
+    private void InitializeChildControls()
+    {
+        try
+        {
+            // Initialize order entry panel
+            if (OrderEntryPanel != null)
+            {
+                OrderEntryPanel.OrderSubmitted += async (order) =>
+                {
+                    await _orderService.SubmitOrderAsync(order);
+                };
+            }
+
+            // Initialize order book panel
+            if (OrderBookPanel != null)
+            {
+                OrderBookPanel.Initialize(_orderService, _selectedSymbol);
+            }
+
+            // Initialize market overview panel
+            if (MarketOverviewPanel != null)
+            {
+                MarketOverviewPanel.Initialize(_scannerService);
+            }
+
+            // Initialize chart container
+            if (ChartContainer != null)
+            {
+                ChartContainer.LoadSymbol(_selectedSymbol);
+            }
+
+            // Initialize analytics views
+            PortfolioAnalyticsView?.Initialize(_portfolioService, _riskService);
+            MarketScannerView?.Initialize(_scannerService);
+            RiskManagementView?.Initialize(_riskService);
+            OptionsTradeView?.Initialize(_orderService, _portfolioService);
+            NewsResearchView?.Initialize();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error initializing child controls: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Load portfolio data for selected account
+    /// </summary>
+    private void LoadPortfolioData()
+    {
+        try
+        {
+            var portfolio = _portfolioService.GetPortfolio(_selectedAccount);
+            if (portfolio != null)
+            {
+                // Update positions collection
+                Positions.Clear();
+                foreach (var position in portfolio.Positions)
+                {
+                    Positions.Add(position);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading portfolio data: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Load active orders for selected account
+    /// </summary>
+    private void LoadActiveOrders()
+    {
+        try
+        {
+            var orders = _orderService.GetActiveOrders(_selectedAccount);
+
+            ActiveOrders.Clear();
+            foreach (var order in orders)
+            {
+                ActiveOrders.Add(order);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading active orders: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Load data for selected symbol
+    /// </summary>
+    private void LoadSymbolData()
+    {
+        try
+        {
+            // Update chart
+            ChartContainer?.LoadSymbol(_selectedSymbol);
+
+            // Update order book
+            OrderBookPanel?.UpdateSymbol(_selectedSymbol);
+
+            // Update order entry panel
+            OrderEntryPanel?.UpdateSymbol(_selectedSymbol);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading symbol data: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Handle portfolio updates
+    /// </summary>
+    private void OnPortfolioUpdated(AdvancedPortfolio portfolio)
+    {
+        if (portfolio.AccountId != _selectedAccount) return;
+
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            LoadPortfolioData();
+        });
+    }
+
+    /// <summary>
+    /// Handle order updates
+    /// </summary>
+    private void OnOrderUpdated(AdvancedOrder order)
+    {
+        if (order.AccountId != _selectedAccount) return;
+
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            LoadActiveOrders();
+        });
+    }
+
+    /// <summary>
+    /// Handle new order button click
+    /// </summary>
+    private void NewOrderButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            OrderEntryPanel?.ShowNewOrderDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error opening new order dialog: {ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Handle refresh button click
+    /// </summary>
+    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            LoadPortfolioData();
+            LoadActiveOrders();
+            LoadSymbolData();
+
+            // Refresh market data
+            await Task.Delay(100); // Simulate refresh
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error refreshing data: {ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Handle account selection change
+    /// </summary>
+    private void AccountComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccountComboBox.SelectedItem is string account)
+        {
+            SelectedAccount = account;
+        }
+    }
+
+    /// <summary>
+    /// Handle layout selection change
+    /// </summary>
+    private void LayoutComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LayoutComboBox.SelectedItem is string layout)
+        {
+            ApplyLayout(layout);
+        }
+    }
+
+    /// <summary>
+    /// Apply workspace layout
+    /// </summary>
+    private void ApplyLayout(string layoutName)
+    {
+        try
+        {
+            switch (layoutName)
+            {
+                case "Chart Focus":
+                    // Expand chart area, minimize other panels
+                    break;
+                case "Trading Focus":
+                    // Emphasize order entry and positions
+                    break;
+                case "Analytics Focus":
+                    // Switch to analytics tab and expand relevant panels
+                    MainTabControl.SelectedIndex = 1; // Portfolio Analytics tab
+                    break;
+                default:
+                    // Default layout
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error applying layout: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Save current layout
+    /// </summary>
+    private void SaveLayoutButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            // In production, this would save layout to user preferences
+            MessageBox.Show("Layout saved successfully!", "Layout Saved",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error saving layout: {ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Handle symbol text change
+    /// </summary>
+    private void SymbolTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is TextBox textBox && !string.IsNullOrWhiteSpace(textBox.Text))
+        {
+            SelectedSymbol = textBox.Text.ToUpper();
+        }
+    }
+
+    protected virtual void OnPropertyChanged(string propertyName)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+}
+
+/// <summary>
+/// Value converter for positive/negative numbers
+/// </summary>
+public class GreaterThanZeroConverter : IValueConverter
+{
+    public static readonly GreaterThanZeroConverter Instance = new();
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is double d) return d > 0;
+        if (value is decimal dec) return dec > 0;
+        if (value is int i) return i > 0;
+        return false;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotImplementedException();
+    }
+}
+
+/// <summary>
+/// Value converter for negative numbers
+/// </summary>
+public class LessThanZeroConverter : IValueConverter
+{
+    public static readonly LessThanZeroConverter Instance = new();
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is double d) return d < 0;
+        if (value is decimal dec) return dec < 0;
+        if (value is int i) return i < 0;
+        return false;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotImplementedException();
+    }
+}
+
+/// <summary>
+/// Demo real-time data service for testing
+/// </summary>
+public class DemoRealTimeDataService : IRealTimeDataService
+{
+    public event Action<MarketDataSnapshot>? QuoteUpdated;
+
+    private readonly Random _random = new();
+
+    public async Task<MarketDataSnapshot?> GetQuoteAsync(string symbol)
+    {
+        await Task.Delay(10); // Simulate network delay
+
+        var basePrice = GetBasePriceForSymbol(symbol);
+        var change = (_random.NextDouble() - 0.5) * 2 * 0.02; // ±2% change
+        var currentPrice = basePrice * (1 + change);
+
+        return new MarketDataSnapshot
+        {
+            Symbol = symbol,
+            LastPrice = currentPrice,
+            Bid = currentPrice - 0.01,
+            Ask = currentPrice + 0.01,
+            Change = currentPrice - basePrice,
+            ChangePercent = (currentPrice - basePrice) / basePrice * 100,
+            Volume = _random.Next(100000, 5000000),
+            LastUpdate = DateTime.Now
+        };
+    }
+
+    public async Task<Dictionary<string, MarketDataSnapshot>> GetQuotesAsync(IEnumerable<string> symbols)
+    {
+        var quotes = new Dictionary<string, MarketDataSnapshot>();
+        foreach (var symbol in symbols)
+        {
+            var quote = await GetQuoteAsync(symbol);
+            if (quote != null)
+            {
+                quotes[symbol] = quote;
+            }
+        }
+        return quotes;
+    }
+
+    private double GetBasePriceForSymbol(string symbol)
+    {
+        return symbol switch
+        {
+            "AAPL" => 180.0,
+            "MSFT" => 350.0,
+            "GOOGL" => 140.0,
+            "AMZN" => 145.0,
+            "TSLA" => 250.0,
+            "SPY" => 430.0,
+            _ => 50.0 + _random.NextDouble() * 200
+        };
+    }
+}
+
+/// <summary>
+/// Demo execution engine for testing
+/// </summary>
+public class DemoExecutionEngine : IExecutionEngine
+{
+    public event Action<string, string>? ExecutionAlert;
+
+    public async Task<bool> ExecuteOrderAsync(AdvancedOrder order)
+    {
+        await Task.Delay(100); // Simulate execution delay
+        ExecutionAlert?.Invoke(order.OrderId, "Order executed");
+        return true;
+    }
+
+    public async Task<double> GetExecutionPriceAsync(AdvancedOrder order)
+    {
+        await Task.Delay(10);
+        return order.MarketPrice; // Simplified
+    }
+}

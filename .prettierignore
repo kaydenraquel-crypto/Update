@@ -1,0 +1,64 @@
+# Dependency directories
+node_modules/
+venv/
+.venv/
+__pycache__/
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+bin/
+obj/
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Environment files
+.env
+.env.*
+
+# IDE/Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Version control
+.git/
+
+# Package lock files (generated)
+package-lock.json
+yarn.lock
+poetry.lock
+
+# Generated files
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.dll
+*.dylib
+
+# Documentation builds
+docs/_build/
+site/
+
+# FinRobot local installation (external package)
+FinRobot-master/
+
+# Specific exclusions
+BACKUPS/
+NovaSignal-Desktop-BACKUP_*/
+NovaSignal-Desktop-EMERGENCY_*/
+NovaSignal-Desktop_CURRENT_*/

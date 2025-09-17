@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1f2937" />
+
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="SuperNova AI - The Bloomberg Terminal Killer. AI-powered financial analysis platform delivering institutional-grade insights at 90% less cost." />
+    <meta name="keywords" content="AI trading, financial analysis, Bloomberg alternative, stock analysis, AI finance, trading platform" />
+    <meta name="author" content="SuperNova AI" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://supernova-ai.com/" />
+    <meta property="og:title" content="SuperNova AI - Bloomberg Terminal Killer" />
+    <meta property="og:description" content="AI-powered financial analysis platform delivering institutional-grade insights at 90% less cost than Bloomberg Terminal." />
+    <meta property="og:image" content="%PUBLIC_URL%/og-image.png" />
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content="https://supernova-ai.com/" />
+    <meta property="twitter:title" content="SuperNova AI - Bloomberg Terminal Killer" />
+    <meta property="twitter:description" content="AI-powered financial analysis platform delivering institutional-grade insights at 90% less cost than Bloomberg Terminal." />
+    <meta property="twitter:image" content="%PUBLIC_URL%/og-image.png" />
+
+    <!-- Preconnect to external domains -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Favicon -->
+    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
+    <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "SuperNova AI",
+      "description": "AI-powered financial analysis platform delivering institutional-grade insights",
+      "url": "https://supernova-ai.com",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Web",
+      "offers": {
+        "@type": "Offer",
+        "price": "29",
+        "priceCurrency": "USD",
+        "priceValidUntil": "2025-12-31"
+      },
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": "4.8",
+        "reviewCount": "1247"
+      }
+    }
+    </script>
+
+    <title>SuperNova AI - Bloomberg Terminal Killer | AI-Powered Financial Analysis</title>
+
+    <!-- Global site tag (gtag.js) - Google Analytics -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=%REACT_APP_GA_TRACKING_ID%"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', '%REACT_APP_GA_TRACKING_ID%');
+    </script>
+
+    <!-- Hotjar Tracking Code (if needed) -->
+    <script>
+        (function(h,o,t,j,a,r){
+            h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};
+            h._hjSettings={hjid:3450789,hjsv:6};
+            a=o.getElementsByTagName('head')[0];
+            r=o.createElement('script');r.async=1;
+            r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;
+            a.appendChild(r);
+        })(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');
+    </script>
+  </head>
+  <body class="bg-gray-900 text-white">
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+
+    <!-- Fallback for users without JavaScript -->
+    <noscript>
+      <div style="background: #1f2937; color: white; padding: 2rem; text-align: center; font-family: Arial, sans-serif;">
+        <h1>SuperNova AI - Bloomberg Terminal Killer</h1>
+        <p>This application requires JavaScript to run. Please enable JavaScript in your browser.</p>
+        <p>Contact us at support@supernova-ai.com for assistance.</p>
+      </div>
+    </noscript>
+
+    <!-- PWA Install Prompt (for mobile) -->
+    <script>
+      let deferredPrompt;
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+
+        // Show custom install prompt
+        const installButton = document.createElement('button');
+        installButton.textContent = 'Install SuperNova AI';
+        installButton.style.cssText = `
+          position: fixed;
+          bottom: 20px;
+          right: 20px;
+          background: #2563eb;
+          color: white;
+          border: none;
+          padding: 12px 24px;
+          border-radius: 8px;
+          font-weight: 600;
+          cursor: pointer;
+          z-index: 1000;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        `;
+
+        installButton.addEventListener('click', () => {
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then((choiceResult) => {
+            deferredPrompt = null;
+            installButton.remove();
+          });
+        });
+
+        document.body.appendChild(installButton);
+
+        // Auto-hide after 10 seconds
+        setTimeout(() => {
+          if (installButton.parentNode) {
+            installButton.remove();
+          }
+        }, 10000);
+      });
+    </script>
+  </body>
+</html>
