@@ -55,19 +55,28 @@ Right-click on the price chart to access:
 ```csharp
 // Enhanced annotation rendering with price levels
 private void AddPriceLevelsToChart(SuperNovaChartAnnotation annotation, bool isBuySignal, double xOffset)
-{
-    // Entry Price Level - Solid line
-    var entryLine = PriceChart.Plot.Add.HorizontalLine(rec.EntryPrice);
-    entryLine.LinePattern = ScottPlot.LinePattern.Solid;
-    
-    // Target Price Level - Dashed line  
-    var targetLine = PriceChart.Plot.Add.HorizontalLine(rec.TargetPrice);
-    targetLine.LinePattern = ScottPlot.LinePattern.Dashed;
-    
-    // Stop-Loss Level - Dotted line
-    var stopLine = PriceChart.Plot.Add.HorizontalLine(rec.StopLoss);
-    stopLine.LinePattern = ScottPlot.LinePattern.Dotted;
-}
+// Chart integration now handled via WebView2 + Lightweight Charts
+// Price levels are rendered using JavaScript chart API:
+window.ChartNova.addPriceLine({
+    price: rec.EntryPrice,
+    color: '#00FF88',
+    lineStyle: 'solid',
+    title: 'Entry'
+});
+
+window.ChartNova.addPriceLine({
+    price: rec.TargetPrice,
+    color: '#FFD700',
+    lineStyle: 'dashed',
+    title: 'Target'
+});
+
+window.ChartNova.addPriceLine({
+    price: rec.StopLoss,
+    color: '#FF4444',
+    lineStyle: 'dotted',
+    title: 'Stop Loss'
+});
 ```
 
 ### Real-Time Monitoring
@@ -87,15 +96,17 @@ private void UpdateAnnotationStatus()
 ```
 
 ### Context Menu Integration
-```xml
-<scottplot:WpfPlot.ContextMenu>
-    <ContextMenu Background="#21262D">
-        <MenuItem Header="🧹 Clear SuperNova Annotations" Click="ClearSuperNovaAnnotations_Click"/>
-        <MenuItem Header="🔄 Refresh Chart" Click="RefreshChart_Click"/>
-        <MenuItem Header="💾 Export Chart" Click="ExportChart_Click"/>
-        <MenuItem Header="⚙️ Chart Settings" Click="ChartSettings_Click"/>
-    </ContextMenu>
-</scottplot:WpfPlot.ContextMenu>
+Context menu functionality is now handled via WebView2 JavaScript integration:
+```javascript
+// Chart context menu handled in webapp
+window.ChartNova.showContextMenu({
+    items: [
+        { label: '🧹 Clear SuperNova Annotations', action: 'clearAnnotations' },
+        { label: '🔄 Refresh Chart', action: 'refreshChart' },
+        { label: '💾 Export Chart', action: 'exportChart' },
+        { label: '⚙️ Chart Settings', action: 'showSettings' }
+    ]
+});
 ```
 
 ## 📊 Visual Elements Specification
@@ -159,7 +170,7 @@ private void UpdateAnnotationStatus()
 ### Memory Management
 - Automatic cleanup of old annotations
 - Efficient chart refresh cycles
-- Optimized ScottPlot rendering
+- Optimized Lightweight Charts rendering via WebView2
 
 ### Real-Time Updates
 - Smart update frequency (30% chance per tick)

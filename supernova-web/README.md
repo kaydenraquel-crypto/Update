@@ -51,7 +51,7 @@ Bloomberg Competition                    Robinhood/TradingView Competition
 ### **Desktop Pro** ($99/month)
 - Everything in Web Pro
 - Your existing NovaSignal-Desktop app
-- Advanced charting with ScottPlot
+- Advanced charting with Lightweight Charts
 - Professional trading interface
 - Priority AI agent access
 

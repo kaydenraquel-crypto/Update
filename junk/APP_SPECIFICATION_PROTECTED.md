@@ -92,8 +92,8 @@ NovaSignal Desktop is a professional trading platform providing:
 ---
 
 ## TECHNICAL ARCHITECTURE
-- **Frontend**: WPF .NET 8.0 Windows application
-- **Charting**: ScottPlot library for financial charts
+- **Frontend**: WPF .NET 8.0 Windows application with WebView2
+- **Charting**: TradingView Lightweight Charts via WebView2 integration
 - **AI Integration**: SuperNova system with Claude API
 - **Real-time Updates**: Timer-based price simulation
 - **Data Management**: OHLC price data structures

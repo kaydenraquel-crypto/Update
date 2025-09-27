@@ -130,10 +130,15 @@ supernovaBuySignals.MarkerSize = 20;  // Was 12
 var buyGlow = PriceChart.Plot.Add.Scatter(...);
 buyGlow.MarkerSize = 35;  // Glow effect
 
-// Text labels with professional styling
-var buyLabel = PriceChart.Plot.Add.Text("🚀 BUY", x, y);
-buyLabel.LabelBackgroundColor = ScottPlot.Color.FromHex("#000000").WithAlpha(0.8);
-buyLabel.LabelBorderColor = ScottPlot.Color.FromHex("#00FF88");
+// Text labels with professional styling via Lightweight Charts
+window.ChartNova.addTextLabel({
+    text: "🚀 BUY",
+    time: x,
+    price: y,
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
+    borderColor: "#00FF88",
+    textColor: "#FFFFFF"
+});
 ```
 
 ### **NovaAgent Integration:**

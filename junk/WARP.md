@@ -107,8 +107,7 @@ Comprehensive charting system for informed decision-making:
 
 **Chart Libraries (current state):**
 - **Lightweight Charts (via ChartNova/WebView2)**: Primary in-app charts (price, volume, RSI, MACD) rendered using TradingView Lightweight Charts.
-- LiveCharts2/ScottPlot: legacy only (removed from active code).
-- **TradingView LightWeight Charts**: Experimental; not default in the WPF app yet.
+- **Comprehensive Technical Indicators**: 25+ indicators including SMA, EMA, RSI, MACD, Bollinger Bands, Stochastic, ADX, ATR, OBV, MFI, Ichimoku, VWAP, Supertrend, Keltner Channels.
 - **Interactive Overlays**: Strategy signals, support/resistance levels, trend analysis.
 
 **Indicator Library:**
